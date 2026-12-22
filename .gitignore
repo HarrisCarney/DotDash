@@ -1,0 +1,5 @@
+# Holds the access key. Never commit it.
+app/config.json
+app/config.json.broken
+
+node_modules/
