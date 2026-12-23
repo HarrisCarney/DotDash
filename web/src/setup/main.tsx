@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 
+import { Page } from "./page";
 import "./setup.css";
 
-createRoot(document.getElementById("root")!).render(<h1>Dotdash</h1>);
+createRoot(document.getElementById("root")!).render(<Page />);

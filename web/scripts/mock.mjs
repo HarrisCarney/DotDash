@@ -1,5 +1,6 @@
 // The built pages with made-up readings, for looking at them without the server: `node scripts/mock.mjs [port] [mode]`.
-// Modes: game, hot, menu (over 1000 FPS), nochat, loading (a game without FPS), noperm, idle, noab (no CPU temperature). Switch with /mode/<name>.
+// Modes: game, hot, menu (over 1000 FPS), nochat, loading (a game without FPS), noperm, idle, noab (no CPU temperature), signout. Switch with /mode/<name>.
+// For the setup page: POST /test/set merges fields into its reply ({ "refuse": "words" } makes the permission question fail, { "status": 500 } everything), /test/sent lists what the page has sent.
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 
@@ -29,6 +30,8 @@ const setup = {
   updates: { automatic: true, state: "current", available: null, checked: 3600 },
 };
 let allowed = false;
+let forced = {};
+const sent = [];
 
 const state = () => {
   polls++;
@@ -50,7 +53,8 @@ const state = () => {
 const setupState = () => {
   const ok = mode !== "noperm" || allowed;
   const now = state();
-  return { ...setup, fps: ok ? now.fpsState : "permission", fpsSource: ok && now.fps ? "windows" : null, game: now.game?.name ?? null, cpuTemp: now.cpuT ? "afterburner" : null };
+  const fps = mode === "signout" || (mode === "noperm" && allowed) ? "signout" : ok ? now.fpsState : "permission";
+  return { ...setup, fps, fpsSource: ok && now.fps ? "windows" : null, game: now.game?.name ?? null, cpuTemp: now.cpuT ? "afterburner" : null, ...forced };
 };
 const act = ({ a, v }) => {
   if (a === "mic") sound.micOff = !sound.micOff;
@@ -65,7 +69,12 @@ const change = (what, body) => {
   if (what === "chat") setup.chat = { ...setup.chat, exe: body.exe, name: body.exe.replace(/\.exe$/i, "") };
   if (what === "startup") setup.startup = body.on;
   if (what === "updates") setup.updates.automatic = body.automatic;
-  if (what === "permission") allowed = true;
+  if (what === "permission") {
+    if (forced.refuse) return { error: forced.refuse };
+    allowed = true;
+  }
+  if (what === "update-now") setup.updates = { ...setup.updates, state: "current", checked: 0 };
+  return setupState();
 };
 
 http
@@ -80,13 +89,22 @@ http
     if (path.startsWith("/mode/")) return json((mode = path.slice(6)));
     if (path === "/api/state") return json(state());
     if (path === "/api/do") return act(JSON.parse(body)), json(state());
+    if (path.startsWith("/api/setup") && forced.status) return (response.statusCode = forced.status), response.end("No");
     if (path === "/api/setup") return json(setupState());
     if (path === "/api/setup/found")
       return setTimeout(() => json({
         apps: ["Blender", "Cyberpunk 2077", "Firefox", "Notepad", "Paint", "Spotify", "Steam", "Valheim"].map((name) => ({ name, target: `C:\\Found\\${name}.lnk` })),
         sound: [["Discord.exe", "Discord"], ["chrome.exe", "Google Chrome"], ["Spotify.exe", "Spotify"]].map(([exe, name]) => ({ exe, name })),
       }), 900);
-    if (path.startsWith("/api/setup/")) return change(path.slice(11), JSON.parse(body || "{}")), json(setupState());
+    if (path === "/test/set") return json((forced = { ...forced, ...JSON.parse(body) }));
+    if (path === "/test/sent") return json(sent);
+    if (path.startsWith("/api/setup/")) {
+      const what = path.slice(11);
+      const value = JSON.parse(body || "{}");
+      sent.push([what, value]);
+      const reply = change(what, value);
+      return setTimeout(() => json(reply), what === "permission" ? 1500 : 0);
+    }
     const file = files[path];
     if (!file || !existsSync(new URL(file[0], assets))) return (response.statusCode = 404), response.end("Not found");
     response.setHeader("content-type", file[1]);
