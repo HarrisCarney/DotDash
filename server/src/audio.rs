@@ -41,6 +41,18 @@ pub fn toggle_speakers() -> Result<()> {
     unsafe { speakers.SetMute(!speakers.GetMute()?.as_bool(), null()) }
 }
 
+/// Sets the main volume from 0 to 1. Above 0 also ends mute.
+pub fn set_speakers(volume: f32) -> Result<()> {
+    let speakers = endpoint(eRender, eConsole)?;
+    unsafe {
+        speakers.SetMasterVolumeLevelScalar(volume.clamp(0.0, 1.0), null())?;
+        if volume > 0.0 {
+            speakers.SetMute(false, null())?;
+        }
+    }
+    Ok(())
+}
+
 /// Moves the main volume. Turning it up also ends mute.
 pub fn step(by: f32) -> Result<()> {
     let speakers = endpoint(eRender, eConsole)?;
@@ -121,16 +133,21 @@ fn sessions() -> Result<Vec<Session>> {
     Ok(all)
 }
 
-/// The volume of each of these programs from 0 to 1, or None where one has no sound. The loudest of its sessions counts.
-pub fn programs<const N: usize>(exes: [Option<&str>; N]) -> [Option<f32>; N] {
-    if exes.iter().all(Option::is_none) {
-        return [None; N];
-    }
+/// A program that has sound.
+pub struct Program {
+    /// The name people know it by.
+    pub name: String,
+    /// From 0 to 1. The loudest of its sessions counts.
+    pub volume: f32,
+}
+
+/// Each of these programs, or None where one has no sound.
+pub fn programs<const N: usize>(exes: [Option<&str>; N]) -> [Option<Program>; N] {
     let sessions = sessions().unwrap_or_default();
     exes.map(|exe| {
-        let exe = exe?;
-        let levels = sessions.iter().filter(|s| win::same_name(&s.exe(), exe)).filter_map(|s| s.level().ok());
-        levels.reduce(f32::max)
+        let mine = || sessions.iter().filter(|s| exe.is_some_and(|exe| win::same_name(&s.exe(), exe)));
+        let volume = mine().filter_map(|s| s.level().ok()).reduce(f32::max)?;
+        Some(Program { name: friendly_name(&mine().next()?.path), volume })
     })
 }
 
@@ -208,7 +225,7 @@ mod tests {
 
     /// Opens a silent sound session for this test program only, and changes the volume of that.
     #[test]
-    fn sets_one_programs_volume() {
+    fn sets_volumes() {
         start().unwrap();
         let me = std::env::current_exe().unwrap();
         let exe = me.file_name().unwrap().to_string_lossy().into_owned();
@@ -222,17 +239,24 @@ mod tests {
             client.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 1_000_000, 0, format, None).unwrap();
             CoTaskMemFree(Some(format.cast()));
             let before = speakers().unwrap();
+            let volume = || programs([Some(&exe)])[0].as_ref().map(|p| p.volume);
 
             set_program(&exe.to_uppercase(), 0.3).unwrap();
             let [mine, none, other] = programs([Some(&exe), None, Some("no-such-program.exe")]);
-            assert!((mine.unwrap() - 0.3).abs() < 0.001);
-            assert_eq!((none, other), (None, None));
+            assert!((mine.unwrap().volume - 0.3).abs() < 0.001);
+            assert!(none.is_none() && other.is_none());
             set_program(&exe, 0.0).unwrap();
-            assert_eq!(programs([Some(&exe)]), [Some(0.0)]);
+            assert_eq!(volume(), Some(0.0));
             set_program(&exe, 1.0).unwrap();
-            assert_eq!(programs([Some(&exe)]), [Some(1.0)]);
+            assert_eq!(volume(), Some(1.0));
             assert!(programs_with_sound().iter().any(|(e, _)| *e == exe));
             assert_eq!(speakers().unwrap(), before, "the main volume must not move");
+            // Only what it already is, so that nobody hears this test.
+            if let (volume, false) = before {
+                set_speakers(volume).unwrap();
+                let (after, mute) = speakers().unwrap();
+                assert!((after - volume).abs() < 0.001 && !mute);
+            }
         }
     }
 }

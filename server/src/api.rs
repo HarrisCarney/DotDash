@@ -1,5 +1,5 @@
 //! What the pages ask for and what they can do. The contract is docs/api.md.
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -40,6 +40,17 @@ fn connected() -> bool {
 /// Whether anyone is looking at the readings.
 pub fn watching() -> bool {
     connected() || seen_lately(&SETUP_SEEN)
+}
+
+/// Running from a folder of its own (`--portable`): nothing outside that folder may change.
+pub static PORTABLE: AtomicBool = AtomicBool::new(false);
+
+/// Held while Windows shows its administrator prompt for us, and until what it was for is done.
+static ASKING: Mutex<()> = Mutex::new(());
+
+/// Not a good moment for an update to restart the program.
+pub fn busy() -> bool {
+    readings::snapshot().game.is_some() || ASKING.try_lock().is_err()
 }
 
 /// Where the server can be reached, known once it runs.
@@ -83,28 +94,43 @@ pub fn call(what: &str, request: &Request) -> Option<Reply> {
         ("POST", "setup/apps") => body(request).and_then(choose_apps).map(|()| setup()),
         ("POST", "setup/chat") => body(request).and_then(choose_chat).map(|()| setup()),
         ("POST", "setup/startup") => {
-            body(request).and_then(|Switch { on }| install::set_starts_with_windows(on)).map(|()| setup())
+            let change = |Switch { on }| installed().and_then(|()| install::set_starts_with_windows(on));
+            body(request).and_then(change).map(|()| setup())
         }
         ("POST", "setup/updates") => body(request)
             .and_then(|Updates { automatic }| config::change(|c| c.updates = automatic))
             .map(|()| setup()),
-        ("POST", "setup/update-now") => {
+        ("POST", "setup/update-now") => installed().map(|()| {
             // It goes on for as long as the download takes. The page follows it through `updates.state`.
             thread::spawn(install::update::check_now);
             thread::sleep(Duration::from_millis(50));
-            Ok(setup())
+            setup()
+        }),
+        // These two can take a minute. Other calls go on meanwhile, on threads of their own.
+        ("POST", "setup/permission") => as_administrator(install::request_permission).map(|()| setup()),
+        ("POST", "setup/cputemp") => {
+            let change = |Switch { on }| as_administrator(if on { cputemp::turn_on } else { cputemp::turn_off });
+            body(request).and_then(change).map(|()| setup())
         }
-        ("POST", "setup/permission") => ask_permission().map(|()| setup()),
         _ => return None,
     };
     if what.starts_with("setup") {
         SETUP_SEEN.store(now(), Ordering::Relaxed);
     }
-    Some(Reply::json(&reply.unwrap_or_else(|problem| json!({ "error": problem }))))
+    Some(Reply::json(&reply.unwrap_or_else(|problem| json!({ "error": sentence(problem) }))))
+}
+
+/// The pages may put another sentence after a problem, so it has to end like one.
+fn sentence(mut problem: String) -> String {
+    problem.truncate(problem.trim_end().len());
+    if !problem.ends_with(['.', '!', '?']) {
+        problem.push('.');
+    }
+    problem
 }
 
 fn body<T: DeserializeOwned>(request: &Request) -> Result<T, String> {
-    serde_json::from_slice(&request.body).map_err(|_| "Dotdash did not understand that".into())
+    serde_json::from_slice(&request.body).map_err(|_| "Dotdash did not understand that.".into())
 }
 
 // ---------- readings ----------
@@ -128,6 +154,7 @@ fn state() -> Value {
     let game_exe = now.game.as_ref().and_then(|g| g.path.file_name()).map(|n| n.to_string_lossy());
     let [game, chat] = audio::programs([game_exe.as_deref(), Some(&config.chat)]);
     let refused = now.fps_state == FpsState::Permission;
+    let (cpu_temp, _) = cpu_temp(&now);
     json!({
         "fps": whole(now.fps),
         "low": whole(now.low),
@@ -135,7 +162,7 @@ fn state() -> Value {
         "fpsState": fps_state(now.fps_state, if refused { permission() } else { install::Permission::Granted }),
         "game": now.game.as_ref().map(|g| json!({ "name": g.name, "seconds": g.seconds })),
         "cpu": whole(now.cpu),
-        "cpuT": whole(now.cpu_temp),
+        "cpuT": whole(cpu_temp),
         "gpu": whole(now.gpu),
         "gpuT": whole(now.gpu_temp),
         "ram": tenths(now.ram),
@@ -147,11 +174,22 @@ fn state() -> Value {
         "mute": speakers.map(|(_, mute)| mute),
         "vol": speakers.map(|(volume, _)| percent(volume)),
         "mix": {
-            "game": game.zip(now.game.as_ref()).map(|(v, g)| json!({ "name": g.name, "vol": percent(v) })),
-            "chat": chat.map(|v| json!({ "name": audio::name_of(&config.chat), "vol": percent(v) })),
+            "game": game.zip(now.game.as_ref()).map(|(p, g)| json!({ "name": g.name, "vol": percent(p.volume) })),
+            "chat": chat.map(|p| json!({ "name": p.name, "vol": percent(p.volume) })),
         },
         "apps": config.apps.iter().map(|app| &app.name).collect::<Vec<_>>(),
     })
+}
+
+/// The CPU's temperature and who measured it. Afterburner goes first, as its reading costs nothing.
+fn cpu_temp(now: &Snapshot) -> (Option<f32>, Option<&'static str>) {
+    match now.cpu_temp {
+        Some(_) => (now.cpu_temp, Some("afterburner")),
+        None => {
+            let own = cputemp::temperature();
+            (own, own.map(|_| "dotdash"))
+        }
+    }
 }
 
 /// Counting frames can be refused because setup is not finished, or because Windows only takes it into account at the
@@ -211,9 +249,9 @@ struct Action {
 }
 
 fn act(action: Action) -> Result<(), String> {
-    let sound = |result: windows::core::Result<()>| result.map_err(|_| "No audio device found".to_string());
+    let sound = |result: windows::core::Result<()>| result.map_err(|_| "Windows has no device for that sound.".to_string());
     let level = || {
-        let asked = action.v.filter(|v| v.is_finite()).ok_or("Dotdash did not understand that")?;
+        let asked = action.v.filter(|v| v.is_finite()).ok_or("Dotdash did not understand that.")?;
         Ok::<f32, String>(asked.clamp(0.0, 100.0) / 100.0)
     };
     match action.a.as_str() {
@@ -224,22 +262,26 @@ fn act(action: Action) -> Result<(), String> {
         "play" => tap(VK_MEDIA_PLAY_PAUSE),
         "next" => tap(VK_MEDIA_NEXT_TRACK),
         "prev" => tap(VK_MEDIA_PREV_TRACK),
+        "vol" => {
+            let level = level()?;
+            sound(audio::set_speakers(level))
+        }
         "gamevol" => {
-            let game = readings::snapshot().game.ok_or("No game is running")?;
+            let game = readings::snapshot().game.ok_or("No game is running.")?;
             let exe = game.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            audio::set_program(&exe, level()?).map_err(|_| format!("{} has no sound to turn down", game.name))
+            audio::set_program(&exe, level()?).map_err(|_| format!("{} is not using sound.", game.name))
         }
         "chatvol" => {
             let exe = config::get().chat;
-            audio::set_program(&exe, level()?).map_err(|_| format!("{} is not using sound", audio::name_of(&exe)))
+            audio::set_program(&exe, level()?).map_err(|_| format!("{} is not using sound.", audio::name_of(&exe)))
         }
         "launch" => {
             let list = config::get().apps;
             let app = action.i.and_then(|i| usize::try_from(i).ok()).and_then(|i| list.get(i));
-            let app = app.ok_or("That app is no longer in the list")?;
-            apps::open(&app.target).map_err(|_| format!("Windows could not open {}", app.name))
+            let app = app.ok_or("That app is no longer in the list.")?;
+            apps::open(&app.target).map_err(|_| format!("Windows could not open {}.", app.name))
         }
-        _ => Err("Unknown button".into()),
+        _ => Err("Dotdash does not know that button.".into()),
     }
 }
 
@@ -253,7 +295,7 @@ fn tap(key: VIRTUAL_KEY) -> Result<(), String> {
     let both = [press(KEYBD_EVENT_FLAGS(0)), press(KEYEVENTF_KEYUP)];
     match unsafe { SendInput(&both, size_of::<INPUT>() as i32) } {
         2 => Ok(()),
-        _ => Err("Windows did not take the key press".into()),
+        _ => Err("Windows did not take the key press.".into()),
     }
 }
 
@@ -292,7 +334,8 @@ fn setup() -> Value {
             FpsSource::RivaTuner => "rivatuner",
         }),
         "game": now.game.as_ref().map(|g| &g.name),
-        "cpuTemp": now.cpu_temp.map(|_| "afterburner"),
+        "cpuTemp": cpu_temp(&now).1,
+        "cpuTempDriver": cpu_temp_driver(cputemp::status()),
         "gpu": now.gpu_name,
         "mic": audio::mic_muted().is_ok(),
         "chat": {
@@ -308,6 +351,16 @@ fn setup() -> Value {
             "checked": update.checked,
         },
     })
+}
+
+fn cpu_temp_driver(status: cputemp::Status) -> &'static str {
+    use cputemp::Status;
+    match status {
+        Status::Unsupported => "unsupported",
+        Status::Off => "off",
+        Status::On => "on",
+        Status::Failed => "failed",
+    }
 }
 
 fn update_state(state: install::update::State) -> &'static str {
@@ -339,15 +392,25 @@ fn choose_apps(mut list: Vec<config::App>) -> Result<(), String> {
 fn choose_chat(chat: Chat) -> Result<(), String> {
     let exe = chat.exe.trim();
     if exe.is_empty() || exe.len() > 260 || exe.contains(['\\', '/', ':', '"']) {
-        return Err("That is not a program's file name".into());
+        return Err("That is not a program's file name.".into());
     }
     config::change(|c| c.chat = exe.into())
 }
 
-fn ask_permission() -> Result<(), String> {
-    static ASKING: Mutex<()> = Mutex::new(());
-    let Ok(_one) = ASKING.try_lock() else { return Err("Windows is already asking. Look for its window".into()) };
-    install::request_permission()
+fn installed() -> Result<(), String> {
+    match PORTABLE.load(Ordering::Relaxed) {
+        true => Err("This is a test copy, which changes nothing on this PC.".into()),
+        false => Ok(()),
+    }
+}
+
+/// Does something that makes Windows ask for permission, one at a time.
+fn as_administrator(work: fn() -> Result<(), String>) -> Result<(), String> {
+    installed()?;
+    let Ok(_one) = ASKING.try_lock() else {
+        return Err("Windows is already asking about something else. Answer that first.".into());
+    };
+    work()
 }
 
 #[cfg(test)]
@@ -372,6 +435,29 @@ mod tests {
         assert_eq!(setup_fps(&riva, Granted), "ok");
         assert_eq!(setup_fps(&with(FpsState::Ok, Some(FpsSource::Windows)), Missing), "ok");
         assert_eq!(setup_fps(&with(FpsState::NoGame, None), Missing), "permission");
+    }
+
+    #[test]
+    fn afterburner_goes_first() {
+        let now = Snapshot { cpu_temp: Some(61.0), ..Default::default() };
+        assert_eq!(cpu_temp(&now), (Some(61.0), Some("afterburner")));
+    }
+
+    #[test]
+    fn problems_are_sentences() {
+        assert_eq!(sentence("Not now".into()), "Not now.");
+        assert_eq!(sentence("Access is denied. (os error 5)\r\n".into()), "Access is denied. (os error 5).");
+        assert_eq!(sentence("Really?".into()), "Really?");
+    }
+
+    #[test]
+    fn asks_windows_one_thing_at_a_time() {
+        fn inner() -> Result<(), String> {
+            assert!(busy(), "an update must wait");
+            as_administrator(|| panic!("asked twice"))
+        }
+        assert!(as_administrator(inner).unwrap_err().contains("already asking"));
+        assert_eq!(as_administrator(|| Ok(())), Ok(()));
     }
 
     #[test]

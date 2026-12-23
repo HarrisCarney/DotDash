@@ -12,6 +12,7 @@ mod win;
 
 use std::path::PathBuf;
 use std::process::exit;
+use std::sync::atomic::Ordering;
 use std::thread;
 
 use windows::core::w;
@@ -20,6 +21,9 @@ use windows::Win32::System::Threading::CreateMutexW;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = cputemp::handle_arguments(&args) {
+        exit(code);
+    }
     if args.first().is_some_and(|a| a == "--portable") {
         if let Err(problem) = portable(&args[1..]) {
             eprintln!("{problem}");
@@ -61,7 +65,7 @@ fn run(first_run: bool) -> Result<(), String> {
     let _ = api::DOORS.set(api::Doors { port, plain: plain_door.is_some() });
     audio::start().map_err(|e| e.message())?;
     readings::start(api::watching);
-    install::update::start(|| config::get().updates, || readings::snapshot().game.is_some());
+    install::update::start(|| config::get().updates, api::busy);
     web::serve(main_door);
     if let Some(door) = plain_door {
         web::serve(door);
@@ -84,6 +88,7 @@ fn portable(args: &[String]) -> Result<(), String> {
     let folder = args.first().filter(|a| !a.starts_with("--")).ok_or("Usage: --portable <folder> [--lan] [--tray]")?;
     let has = |flag: &str| args.iter().any(|a| a == flag);
     let lan = has("--lan");
+    api::PORTABLE.store(true, Ordering::Relaxed);
     name::use_test_name();
     config::load(PathBuf::from(folder))?;
     let port = config::get().port;
