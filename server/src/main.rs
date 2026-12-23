@@ -1,8 +1,105 @@
+//! Dotdash: a dashboard for this PC, shown in the browser of an iPad or phone on the same Wi-Fi.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod api;
+mod apps;
+mod audio;
+mod config;
+mod name;
+mod tray;
+mod web;
+mod win;
+
+use std::path::PathBuf;
+use std::process::exit;
+use std::thread;
+
+use windows::core::w;
+use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+use windows::Win32::System::Threading::CreateMutexW;
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let install::Next::Exit(code) = install::begin(&args) {
-        std::process::exit(code);
+    if args.first().is_some_and(|a| a == "--portable") {
+        if let Err(problem) = portable(&args[1..]) {
+            eprintln!("{problem}");
+            exit(1);
+        }
+        return;
     }
-    readings::start(|| true);
-    println!("{:?}", readings::snapshot());
+    match install::begin(&args) {
+        install::Next::Exit(code) => exit(code),
+        install::Next::Run { first_run } => {
+            if let Err(problem) = run(first_run) {
+                win::message_box(&format!("Dotdash could not start.\n\n{problem}"));
+                exit(1);
+            }
+            exit(0); // Quit was chosen: the threads stop with the program
+        }
+    }
+}
+
+fn run(first_run: bool) -> Result<(), String> {
+    // Windows frees this when the program ends, however it ends.
+    let already = unsafe {
+        let _one = CreateMutexW(None, false, w!("Local\\Dotdash")).map_err(|e| e.message())?;
+        GetLastError() == ERROR_ALREADY_EXISTS
+    };
+    config::load(install::data_dir())?;
+    if already {
+        return open_setup();
+    }
+    let port = config::get().port;
+    let main_door = web::open(port, false).map_err(|_| {
+        format!(
+            "Another program is using port {port}. If an older Dotdash or Side Panel is still running, \
+             quit it with its icon by the clock first."
+        )
+    })?;
+    // Port 80 is what browsers use when an address has no number in it.
+    let plain_door = if port == 80 { None } else { web::open(80, false).ok() };
+    let _ = api::DOORS.set(api::Doors { port, plain: plain_door.is_some() });
+    audio::start().map_err(|e| e.message())?;
+    readings::start(api::watching);
+    install::update::start(|| config::get().updates, || readings::snapshot().game.is_some());
+    web::serve(main_door);
+    if let Some(door) = plain_door {
+        web::serve(door);
+    }
+    name::start();
+    if first_run {
+        open_setup()?;
+    }
+    tray::run().map_err(|e| e.message())
+}
+
+fn open_setup() -> Result<(), String> {
+    apps::open(&api::setup_address()).map_err(|_| "Windows could not open the browser".into())
+}
+
+/// For tests and development: `--portable <folder> [--lan] [--tray]`. Settings come from that folder, and nothing is
+/// installed or updated. Only this PC can connect unless `--lan` is given, which makes Windows' firewall ask about it.
+/// `--tray` adds the icon by the clock.
+fn portable(args: &[String]) -> Result<(), String> {
+    let folder = args.first().filter(|a| !a.starts_with("--")).ok_or("Usage: --portable <folder> [--lan] [--tray]")?;
+    let has = |flag: &str| args.iter().any(|a| a == flag);
+    let lan = has("--lan");
+    name::use_test_name();
+    config::load(PathBuf::from(folder))?;
+    let port = config::get().port;
+    let door = web::open(port, !lan).map_err(|e| format!("Port {port} could not be opened: {e}"))?;
+    let _ = api::DOORS.set(api::Doors { port, plain: false });
+    audio::start().map_err(|e| e.message())?;
+    readings::start(api::watching);
+    web::serve(door);
+    if lan {
+        name::start();
+    }
+    println!("Running on port {port}. Stop with Ctrl+C.");
+    if has("--tray") {
+        return tray::run().map_err(|e| e.message());
+    }
+    loop {
+        thread::park();
+    }
 }
