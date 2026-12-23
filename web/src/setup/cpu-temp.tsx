@@ -42,8 +42,8 @@ const Before = ({ asking, onTurnOn, onClose, onGone }: { asking: boolean; onTurn
         <li>
           <b>Anti-cheat:</b>
           <span>
-            FACEIT has refused to start games while PawnIO was installed, until a PawnIO update fixed it. No bans have been reported, but no anti-cheat company has given an
-            official word either.
+            FACEIT has refused to start games while PawnIO was installed, more than once, until PawnIO updates fixed it. We found no confirmed bans, but no anti-cheat
+            company has said it is safe either.
           </span>
         </li>
         <li>
