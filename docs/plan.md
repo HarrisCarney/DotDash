@@ -26,7 +26,7 @@ One `Dotdash.exe` that a friend can download and run. No Afterburner, no RivaTun
 | FPS, 1% low, frame time | Windows frame events (ETW: DXGI, D3D9, and DxgKrnl for Vulkan and OpenGL) | RivaTuner's shared memory, if it is running |
 | GPU use, temperature, memory, power | `nvml.dll` | Windows (`D3DKMT`, GPU performance counters) |
 | CPU use, memory | Windows | |
-| CPU temperature | Afterburner's shared memory, if it is running | none: the gauge is hidden |
+| CPU temperature | Afterburner's shared memory, if it is running | Dotdash's own reading through PawnIO, if the user turned it on. Otherwise the gauge is hidden. |
 | Game | Windows' game list, game store folders, or a full-screen window that is drawing frames. Never browsers, Discord, Steam or the desktop. | |
 | Time played | From the game's own start time, so restarting Dotdash does not reset it | |
 
@@ -67,6 +67,7 @@ Same look as the dashboard, light and dark, made with dithercn parts. In order: 
 ## Code
 
 - `server/`: the Rust program. `src/web.rs` (server, key check, routes), `config.rs`, `audio.rs`, `apps.rs` (finding, launching, pictures), `name.rs` (panel.local), `tray.rs`, `install.rs`, `update.rs`, and `readings/` (`fps.rs`, `gpu.rs`, `cpu.rs`, `game.rs`, `shared_memory.rs`). Pages, font and icons are built into the exe.
+- `server/crates/`: `readings`, `install`, `cputemp` (the optional CPU temperature), `sign` (signing releases)
 - `web/`: the dashboard and the setup page, each built into one HTML file in `server/assets/`.
 - `app/`: today's version. Not touched until the new one is confirmed on the iPad, then removed.
 
@@ -95,5 +96,9 @@ Publishing to GitHub waits until the user sets up the repository.
 ## Decided by the user
 
 1. The GitHub repository will be public.
-2. No driver for the CPU temperature, so no PawnIO: nothing that could upset an anti-cheat system. The gauge is hidden unless Afterburner is running.
+2. CPU temperature: Afterburner's when it is running. Dotdash's own reading through PawnIO is allowed because anti-cheat systems accept it now, but it is **off until the user turns it on**, since it installs a driver. What was found on 2026-12-23:
+   - FACEIT blocked PawnIO's signature in 2025 and again in July 2026. Both times a newly signed version fixed it; 2.2.0 is the current one. The game refused to start; no bans were reported.
+   - No reports of trouble with EA Javelin (Battlefield 6), Vanguard, Easy Anti-Cheat or BattlEye, but no official word from any of them either.
+   - The driver only answers administrators and the system. Its author advises a small system service that passes on just the reading, rather than opening the driver to everyone.
+   - The unmodified installer may be passed on or downloaded (PawnIO.Setup issue 13).
 3. One administrator prompt is fine.

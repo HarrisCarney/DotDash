@@ -35,7 +35,7 @@ const HoldButton = ({ label, icon, onPress }: { label: string; icon: "minus" | "
 };
 
 type SoundProps = {
-  state: PanelState | null;
+  state: PanelState;
   onMic: () => void;
   onMute: () => void;
   onUp: () => void;
@@ -43,18 +43,18 @@ type SoundProps = {
 };
 
 export const Sound = ({ state, onMic, onMute, onUp, onDown }: SoundProps) => {
-  const micOff = state?.micOff;
+  const micOff = state.micOff;
   return (
     <section id="ctl" aria-label="Sound">
       <button type="button" id="mic" className={micOff ? "key off" : "key"} onClick={onMic}>
         <PixelIcon name={micOff ? "micOff" : "mic"} />
-        <span>{state && micOff == null ? "No mic" : micOff ? "Mic off" : "Mic on"}</span>
+        <span>{micOff === null ? "No mic" : micOff ? "Mic off" : "Mic on"}</span>
       </button>
       <div id="vol" className="key">
         <HoldButton label="Volume down" icon="minus" onPress={onDown} />
-        <button type="button" id="lv" className={state?.mute ? "off" : undefined} onClick={onMute}>
-          <b>{state?.vol ?? "–"}</b>
-          <small>{state?.mute ? "Muted" : "Volume"}</small>
+        <button type="button" id="lv" className={state.mute ? "off" : undefined} onClick={onMute}>
+          <b>{state.vol ?? "–"}</b>
+          <small>{state.mute ? "Muted" : "Volume"}</small>
         </button>
         <HoldButton label="Volume up" icon="plus" onPress={onUp} />
       </div>
@@ -97,12 +97,12 @@ const AppButton = ({ name, index, onLaunch }: { name: string; index: number; onL
   );
 };
 
-export const Apps = ({ apps, onLaunch }: { apps: string[] | undefined; onLaunch: (i: number, name: string) => void }) => (
+export const Apps = ({ apps, onLaunch }: { apps: string[]; onLaunch: (i: number, name: string) => void }) => (
   <section id="apps" aria-label="Apps">
-    {apps?.map((name, i) => (
+    {apps.map((name, i) => (
       // The list is only identified by position on the server, so a changed list reloads its pictures.
       <AppButton key={`${i}/${apps.join("|")}`} name={name} index={i} onLaunch={() => onLaunch(i, name)} />
     ))}
-    {apps?.length === 0 && <p>Pick your games and apps on the setup page on your PC.</p>}
+    {apps.length === 0 && <p>Pick your games and apps on the setup page on your PC.</p>}
   </section>
 );

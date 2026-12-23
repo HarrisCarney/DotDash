@@ -2,7 +2,7 @@
 
 The contract between `server/` and `web/`. Change it here first.
 
-Every `/api/` call needs the header `X-Key`. `/api/setup*` also only answers this PC (loopback). Replies are JSON and never cached. Any reading can be `null`. A failed action replies `{ "error": "words for the user" }` with status 200.
+Every `/api/` call needs the header `X-Key`. A missing or wrong key gets status 401. `/api/setup*` also only answers this PC (loopback). Replies are JSON and never cached. Any reading can be `null`. A failed action replies `{ "error": "words for the user" }` with status 200.
 
 ## Pages
 
@@ -28,7 +28,7 @@ Polled once a second. `panel=1` marks a dashboard as watching; costly readings o
 - `game`: null when no game is running. It appears after 3 seconds of drawing frames and goes when the game's program closes. `seconds` counts from the program's own start time.
 - `game` can be set while `fps` is null: a loading screen, or no permission to count frames.
 - `fpsState`: `ok`, `nogame`, `permission` (setup not finished), `signout` (finished, but needs a sign-out) or `error`.
-- `cpuT` is null unless Afterburner is running. The dashboard hides that gauge.
+- `cpuT` is null unless Afterburner is running or the user turned on Dotdash's own reading. The dashboard hides that gauge.
 - `mix.game` and `mix.chat`: null when that program has no sound session. `vol` is 0 to 100.
 
 ## POST /api/do
@@ -52,7 +52,7 @@ The app's picture: Steam's wide cover (JPEG) or the program's icon (PNG), or 404
   "connected": true,
   "apps": [{ "name": "Spotify", "target": "C:\\...\\Spotify.lnk" }],
   "fps": "permission", "fpsSource": null, "game": null,
-  "cpuTemp": null, "gpu": "NVIDIA GeForce RTX 5070", "mic": true,
+  "cpuTemp": null, "cpuTempDriver": "off", "gpu": "NVIDIA GeForce RTX 5070", "mic": true,
   "chat": { "exe": "Discord.exe", "name": "Discord", "running": true },
   "startup": true,
   "updates": { "automatic": true, "state": "current", "available": null, "checked": 3600 }
@@ -60,7 +60,8 @@ The app's picture: Steam's wide cover (JPEG) or the program's icon (PNG), or 404
 ```
 
 - `pair.named` is null when the name cannot be answered. `connected`: a dashboard asked for its state in the last 10 seconds.
-- `fps`: as `fpsState`. `fpsSource`: `windows`, `rivatuner` or null. `cpuTemp`: `afterburner` or null.
+- `fps`: as `fpsState`. `fpsSource`: `windows`, `rivatuner` or null. `cpuTemp`: `afterburner`, `dotdash` or null.
+- `cpuTempDriver`: Dotdash's own CPU temperature, which installs the PawnIO driver. `unsupported`, `off`, `on` or `failed` (turned on, but no reading).
 - `updates.state`: `unavailable` (a build without a release address), `current`, `checking`, `downloading`, `ready` (waits for the game to end) or `failed`. `checked`: seconds ago, or null.
 
 ## GET /api/setup/found
@@ -76,4 +77,5 @@ Each replies with the same body as `GET /api/setup`, or `{ "error" }`.
 - `startup`: `{ "on": true }`
 - `updates`: `{ "automatic": true }`
 - `update-now`: `{}`, checks now, and installs what it finds
+- `cputemp`: `{ "on": true }`, shows Windows' administrator prompt, and replies once it is done
 - `permission`: `{}`, shows Windows' administrator prompt, and replies once it is answered

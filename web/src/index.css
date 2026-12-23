@@ -10,6 +10,19 @@
   --pad: clamp(12px, 2.8vmin, 24px);
   /* One step of the pixel corners. */
   --px: 4px;
+  /* The clock's sky. */
+  --sun: #cf3f12;
+  --glow: #e08a1e;
+  --haze: #d9a441;
+  --night: #2f3358;
+  --moon: var(--tile);
+}
+.dark {
+  --sun: #ffd35c;
+  --glow: #ff9142;
+  --haze: #ffae42;
+  --night: #6f6a8f;
+  --moon: #ffffff;
 }
 html,
 body {
@@ -51,11 +64,34 @@ body {
 }
 
 /* readings */
+/* The columns: big tile, gauges, sliders. The keys below keep the same edges. */
+#p {
+  --big: 1.7fr;
+  --slider: clamp(48px, 9vmin, 78px);
+  --side: clamp(4px, 0.8vmin, 10px);
+  --cols: var(--big) 2fr;
+}
+#p[data-sliders="1"] {
+  --mix: calc(var(--slider) + var(--side) * 4);
+}
+#p[data-sliders="2"] {
+  --mix: calc(var(--slider) * 2 + var(--side) * 2);
+}
+#p:not([data-sliders="0"]) {
+  --cols: var(--big) 2fr var(--mix);
+}
 #read {
   display: grid;
   gap: var(--gap);
-  grid-template: repeat(2, minmax(0, 1fr)) / 1.7fr 1fr 1fr;
+  grid-template: minmax(0, 1fr) / var(--cols);
   min-height: 0;
+}
+#gauges {
+  display: grid;
+  gap: var(--gap);
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  min-height: 0;
+  min-width: 0;
 }
 .tile {
   position: relative;
@@ -64,9 +100,6 @@ body {
   container-type: size;
   min-width: 0;
   min-height: 0;
-}
-#fps {
-  grid-row: 1 / 3;
 }
 .tile-in {
   position: relative;
@@ -94,6 +127,17 @@ body {
 .gpu {
   color: var(--gpu);
 }
+/* Three gauges: the third stands under the other two, at their size. */
+[data-gauges="3"] .stat:last-child {
+  grid-column: 1 / -1;
+}
+[data-gauges="3"] .stat:last-child .gauge-box {
+  --half: calc((100cqw - var(--gap)) / 2);
+  align-self: center;
+  width: calc(var(--half) * 0.88);
+  flex-basis: calc(var(--half) * 0.44);
+}
+
 .value {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -132,6 +176,112 @@ body {
   padding-left: 0.3em;
   font: 500 max(10px, calc(var(--gauge) * 0.07)) / 1 Outfit, system-ui, sans-serif;
   color: var(--dim);
+}
+
+/* sliders */
+#mix {
+  container-type: normal;
+}
+#mix .tile-in {
+  flex-direction: row;
+  align-items: stretch;
+}
+.fader {
+  width: var(--slider);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.8vmin, 16px);
+  padding: clamp(12px, 2.6vmin, 24px) 0 clamp(10px, 2.2vmin, 20px);
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+}
+.fader.held {
+  cursor: grabbing;
+}
+.fader b {
+  font-size: clamp(20px, 3.7vmin, 32px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.74;
+}
+.fader-track {
+  flex: 1;
+  min-height: 0;
+  align-self: stretch;
+  display: grid;
+  place-items: start center;
+}
+.fader-track svg {
+  display: block;
+}
+.fader-gap {
+  fill: var(--tile);
+}
+.fader:focus-visible svg {
+  outline: 3px solid var(--foreground);
+  outline-offset: 4px;
+}
+.fader > span {
+  max-width: 100%;
+  padding: 0 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(12px, 1.9vmin, 17px);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* clock: the sky takes what the time leaves. */
+#clock {
+  display: flex;
+  flex-direction: column;
+}
+.sky {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.sky canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+.clock-now {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5cqmin;
+  padding: 7.5cqmin 0;
+}
+#clock time {
+  font-size: min(33.5cqw, 42cqh);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.74;
+  white-space: nowrap;
+}
+/* The colon sits on the baseline; between digits it belongs in their middle. */
+#clock i {
+  position: relative;
+  top: -0.085em;
+  font-style: normal;
+}
+/* Room for "12:34 AM". */
+#clock.halves time {
+  font-size: min(28cqw, 42cqh);
+}
+#clock small {
+  font-size: 0.26em;
+  margin-left: 0.3em;
+  color: var(--dim);
+}
+.date {
+  color: var(--dim);
+  font-weight: 500;
+  font-size: max(14px, 5.4cqmin);
+  line-height: 1;
 }
 
 /* FPS: the number above its chart, or beside it when the tile is wide. Sized so 1000 and up still fits. */
@@ -180,6 +330,14 @@ body {
     text-align: center;
   }
 }
+.played {
+  font-size: max(14px, 4.8cqmin);
+  color: var(--dim);
+  font-weight: 500;
+  line-height: 1;
+  margin-top: 5cqmin;
+  white-space: nowrap;
+}
 .note {
   font-size: max(13px, 4.4cqmin);
   color: var(--dim);
@@ -211,7 +369,7 @@ button:focus-visible {
 #ctl {
   display: grid;
   gap: var(--gap);
-  grid-template-columns: 1.7fr 1fr 1fr;
+  grid-template-columns: var(--cols);
   min-height: 0;
 }
 #mic {
@@ -229,7 +387,7 @@ button:focus-visible {
   color: #fff;
 }
 #vol {
-  grid-column: span 2;
+  grid-column: 2 / -1;
   display: grid;
   grid-template-columns: 1fr 1.2fr 1fr;
 }
@@ -329,18 +487,37 @@ button:focus-visible {
   font-size: clamp(14px, 2.2vmin, 18px);
 }
 
+/* Room to stack three gauges, with a wider big tile. */
+@media (orientation: landscape) and (min-height: 600px) {
+  #p[data-gauges="3"] {
+    --big: 4fr;
+  }
+  [data-gauges="3"] #gauges {
+    grid-template: repeat(3, minmax(0, 1fr)) / minmax(0, 1fr);
+  }
+  [data-gauges="3"] .stat:last-child .gauge-box {
+    align-self: stretch;
+    width: auto;
+    flex-basis: 44cqw;
+  }
+}
+
 @media (orientation: portrait) {
   #p {
     grid-template: minmax(0, 1fr) clamp(64px, 9vh, 104px) auto / minmax(0, 1fr);
   }
+  /* The sliders stand beside the big tile, so the gauges keep their size. */
   #read {
-    grid-template: 1.25fr 1fr 1fr / 1fr 1fr;
+    grid-template: minmax(0, 1.25fr) minmax(0, 2fr) / minmax(0, 1fr);
   }
-  #fps {
-    grid-area: 1 / 1 / 2 / 3;
+  #p:not([data-sliders="0"]) #read {
+    grid-template-columns: minmax(0, 1fr) var(--mix);
+  }
+  #gauges {
+    grid-area: 2 / 1 / 3 / -1;
   }
   #ctl {
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: 1fr 2fr;
   }
   /* Three to a row. */
   #apps {
@@ -358,7 +535,27 @@ button:focus-visible {
     min-width: 0;
   }
 }
+@media (orientation: portrait) and (min-width: 700px) {
+  /* Tablets: three gauges in a row, and more room for the big tile. */
+  [data-gauges="3"] #read {
+    grid-template-rows: minmax(0, 1.9fr) minmax(0, 1fr);
+  }
+  [data-gauges="3"] #gauges {
+    grid-template: minmax(0, 1fr) / repeat(3, minmax(0, 1fr));
+  }
+  [data-gauges="3"] .stat:last-child {
+    grid-column: auto;
+  }
+  [data-gauges="3"] .stat:last-child .gauge-box {
+    align-self: stretch;
+    width: auto;
+    flex-basis: 44cqw;
+  }
+}
 @media (orientation: portrait) and (max-width: 600px) {
+  #p:not([data-sliders="0"]) #read {
+    grid-template-rows: minmax(0, 1.8fr) minmax(0, 2fr);
+  }
   /* Phones: two to a row, until there are too many. */
   #apps:not(:has(> :nth-child(5))) {
     --app: calc((100% - var(--gap)) / 2);
@@ -386,4 +583,12 @@ button:focus-visible {
 }
 #msg:empty {
   display: none;
+}
+
+/* From one layout to another: a short fade that never blocks a tap. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(root) {
+  animation-duration: 450ms;
 }
