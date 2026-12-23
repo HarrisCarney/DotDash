@@ -3,8 +3,9 @@ import { useState } from "react";
 import { Loader } from "@/components/dithercn/loader";
 
 import type { Setup } from "./api";
+import { CpuTemp } from "./cpu-temp";
 import { Button, SwitchRow, Tile } from "./parts";
-import type { Change } from "./use-setup";
+import type { AskWindows, Change } from "./use-setup";
 
 const ago = (seconds: number) => {
   const of = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
@@ -30,7 +31,9 @@ const words = ({ state, available, checked }: Setup["updates"]) => {
   }
 };
 
-export const Pc = ({ version, startup, updates, change }: Pick<Setup, "version" | "startup" | "updates"> & { change: Change }) => {
+type PcProps = { setup: Setup; change: Change; askWindows: AskWindows };
+
+export const Pc = ({ setup: { version, startup, updates, cpuTemp, cpuTempDriver }, change, askWindows }: PcProps) => {
   const [wrong, setWrong] = useState("");
   const set = async (...what: Parameters<Change>) => {
     setWrong("");
@@ -54,6 +57,7 @@ export const Pc = ({ version, startup, updates, change }: Pick<Setup, "version" 
           onChange={(automatic) => void set("updates", { automatic }, { updates: { ...updates, automatic } })}
         />
       )}
+      {cpuTempDriver !== "unsupported" && <CpuTemp cpuTemp={cpuTemp} cpuTempDriver={cpuTempDriver} askWindows={askWindows} />}
       <div className="row">
         <div>
           <b>Version {version}</b>

@@ -86,11 +86,17 @@ export const SwitchRow = ({
   label,
   about,
   on,
+  busy = false,
+  expanded,
   onChange,
 }: {
   label: string;
   about: string;
   on: boolean;
+  /** It cannot be changed just now, but the keyboard keeps its place. */
+  busy?: boolean;
+  /** For a switch that first opens an explanation: whether that is open. */
+  expanded?: boolean;
   onChange: (on: boolean) => void;
 }) => {
   const id = useId();
@@ -100,7 +106,7 @@ export const SwitchRow = ({
         <b>{label}</b>
         <span>{about}</span>
       </label>
-      <RadixSwitch.Root id={id} className="switch" checked={on} onCheckedChange={onChange}>
+      <RadixSwitch.Root id={id} className="switch" checked={on} aria-disabled={busy || undefined} aria-expanded={expanded} onCheckedChange={(to) => busy || onChange(to)}>
         <span className="switch-fill" aria-hidden="true">
           <span style={fillStyle("gradient", { color: "--ok", cell: 2, edge: "right", from: 1, length: 24, to: 6 / 16 })} />
         </span>

@@ -11,7 +11,9 @@ export type Setup = {
   fps: FpsState;
   fpsSource: "windows" | "rivatuner" | null;
   game: string | null;
-  cpuTemp: "afterburner" | null;
+  cpuTemp: "afterburner" | "dotdash" | null;
+  /** Dotdash's own reading, which needs a driver. `failed`: turned on, but no reading. */
+  cpuTempDriver: "unsupported" | "off" | "on" | "failed";
   gpu: string | null;
   mic: boolean;
   chat: SoundApp & { running: boolean };
