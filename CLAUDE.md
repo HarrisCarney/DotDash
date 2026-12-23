@@ -81,6 +81,8 @@ The iPad loads the page over plain `http://`, so browser features that need a se
 
 ## Under discussion, not approved
 
-Replacing `Deck.cs` with a small Rust .exe so Afterburner and RivaTuner aren't needed for this dashboard: FPS from Windows frame events (ETW; needs admin or the Performance Log Users group), GPU from NVIDIA's NVML, CPU temp through the PawnIO driver. The user hasn't agreed to build it or to install PawnIO. Ask first.
+Replacing `app/` with a standalone Rust .exe that needs neither Afterburner nor RivaTuner and updates itself from GitHub: see `docs/plan.md`, on the `standalone` branch. The user asked for it and wants to review the plan before anything is built. Don't install PawnIO without asking.
+
+Rust is installed for this user through Scoop (`rustup-gnu` and `mingw`). Both `bin` folders have to be on PATH to build: `mingw` supplies the `dlltool` and `as` that the `windows` crate needs.
 
 Showing who is in the user's Discord call and who is talking. Discord's desktop app offers this on this PC through the pipe `discord-ipc-0` (`GET_SELECTED_VOICE_CHANNEL`, `VOICE_STATE_*`, `SPEAKING_START`, `SPEAKING_STOP`), with no bot. It needs a free Discord app owned by the user and one Authorize click; Discord limits unapproved apps to their listed testers. Not tried yet.
