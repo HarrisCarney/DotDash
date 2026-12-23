@@ -52,7 +52,7 @@ export const Page = () => {
             {(setup.fps === "permission" || setup.fps === "signout") && <Finish step={setup.fps} askWindows={askWindows} />}
             <Apps apps={setup.apps} settled={settled} finder={found} change={change} />
             <Chat chat={setup.chat} sounds={found} change={change} />
-            <Pc version={setup.version} startup={setup.startup} updates={setup.updates} change={change} />
+            <Pc setup={setup} change={change} askWindows={askWindows} />
           </div>
           <Working setup={setup} />
         </main>

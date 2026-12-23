@@ -9,6 +9,9 @@ export type Problem = "lost" | "key" | null;
 /** Sends a change and shows it straight away. Resolves to what went wrong, or null. */
 export type Change = (what: string, body: unknown, shown?: Partial<Setup>) => Promise<string | null>;
 
+/** For what needs Windows' administrator prompt. Resolves once it is answered and done, to what went wrong, or null. */
+export type AskWindows = (what: "permission" | "cputemp", body?: unknown) => Promise<string | null>;
+
 /** Reads the setup every two seconds, and sends changes one at a time. */
 export const useSetup = () => {
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -84,10 +87,10 @@ export const useSetup = () => {
     [],
   );
 
-  /** Shows Windows' question. Resolves once it is answered; nothing else waits for it. */
-  const askWindows = useCallback(async (): Promise<string | null> => {
+  /** Nothing else waits for this: the prompt can stay open for a long time. */
+  const askWindows = useCallback<AskWindows>(async (what, body = {}) => {
     try {
-      const next = await send("permission", {}, null);
+      const next = await send(what, body, null);
       if ("error" in next) return next.error;
       changes.current++;
       accept(next);

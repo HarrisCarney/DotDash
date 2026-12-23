@@ -4,9 +4,10 @@ import { Loader } from "@/components/dithercn/loader";
 import { fillStyle } from "@/lib/dither";
 
 import { Button, Icon, Tile } from "./parts";
+import type { AskWindows } from "./use-setup";
 
 /** Only here while Windows' one-time permission is missing or not active yet. */
-export const Finish = ({ step, askWindows }: { step: "permission" | "signout"; askWindows: () => Promise<string | null> }) => {
+export const Finish = ({ step, askWindows }: { step: "permission" | "signout"; askWindows: AskWindows }) => {
   const [asking, setAsking] = useState(false);
   const [wrong, setWrong] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -21,7 +22,7 @@ export const Finish = ({ step, askWindows }: { step: "permission" | "signout"; a
   const ask = async () => {
     setAsking(true);
     setWrong("");
-    setWrong((await askWindows()) ?? "");
+    setWrong((await askWindows("permission")) ?? "");
     setAsking(false);
   };
 
