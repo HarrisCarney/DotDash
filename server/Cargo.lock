@@ -6,6 +6,14 @@ version = 4
 name = "cputemp"
 version = "0.1.0"
 dependencies = [
+ "cputemp-service",
+ "windows",
+]
+
+[[package]]
+name = "cputemp-service"
+version = "0.1.0"
+dependencies = [
  "windows",
 ]
 

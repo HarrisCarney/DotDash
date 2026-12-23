@@ -1,0 +1,13 @@
+Dotdash reads the CPU temperature with two modules from PawnIO.Modules 0.2.12,
+unchanged and signed by their author:
+
+  IntelMSR.bin     sha256 30a5a302283de1e080dfee99e686eca91d7e53e911095cb91a320fb961f1ce12
+  AMDFamily17.bin  sha256 dae74615761b78bdf064dfb3e136252ddcc6fc727d88f14738d0e5800d427a91
+
+Copyright (C) namazso. Licensed under the GNU Lesser General Public License,
+version 2.1 or later. The full licence follows.
+
+Source code:  https://github.com/namazso/PawnIO.Modules/tree/0.2.12
+Built files:  https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12
+              release_0_2_12.zip, sha256 09698897ce19b92f1043a2e322cfcf0b1fe823e0b576971b178a65244fb0af9d
+
