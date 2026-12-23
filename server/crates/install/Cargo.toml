@@ -2,6 +2,40 @@
 name = "install"
 version = "0.1.0"
 edition = "2021"
+build = "build.rs"
+
+[features]
+# For the tests: every place this crate writes to comes from DOTDASH_TEST_ROOT, and nothing real is touched.
+testing = []
 
 [dependencies]
-windows = { workspace = true, features = ["Win32_Foundation"] }
+serde_json = "1"
+sign = { path = "../sign" }
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_NetManagement",
+    "Win32_NetworkManagement_WindowsFirewall",
+    "Win32_Networking_WinHttp",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[[bin]]
+name = "trial"
+path = "trial.rs"
+required-features = ["testing"]
+test = false
+
+[[test]]
+name = "whole"
+path = "tests/whole.rs"
+required-features = ["testing"]

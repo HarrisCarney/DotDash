@@ -1,0 +1,109 @@
+name: Release
+
+# A tag such as v1.2.0 publishes that version. See docs/releasing.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # Puts Microsoft's C library in the exe, so nobody has to install it.
+  RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  # Runs everybody's code, so it gets no secret and may not write anything.
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag must be the version in server/Cargo.toml
+        run: |
+          $package = (Get-Content server/Cargo.toml -Raw) -replace '(?s)^.*?\[package\]', ''
+          if ($package -notmatch '(?m)^version = "(\d+\.\d+\.\d+)"') { throw 'server/Cargo.toml has no plain version' }
+          if ($env:GITHUB_REF_NAME -cne "v$($Matches[1])") { throw "The tag is $env:GITHUB_REF_NAME, but server/Cargo.toml says $($Matches[1])" }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # First, because the pages are built into the exe.
+      - name: Build the web pages
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Test
+        working-directory: server
+        run: cargo test --workspace --locked
+      # GITHUB_REPOSITORY, which GitHub sets, is built in as the place to look for updates.
+      - name: Build the exe
+        working-directory: server
+        run: cargo build --release --locked
+      - name: Collect the files
+        run: |
+          New-Item -ItemType Directory release | Out-Null
+          Copy-Item server/target/release/dotdash.exe release/Dotdash.exe
+          Get-Content server/crates/install/licences.txt, server/assets/outfit-license.txt | Set-Content release/Licences.txt
+      # Defender does nothing by itself on GitHub's machines, but it still scans when asked. A flagged exe is not
+      # published. An exe that passes here can still be flagged on somebody's PC.
+      - name: Scan the exe with Microsoft Defender
+        run: |
+          $defender = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $defender -SignatureUpdate
+          $answer = & $defender -Scan -ScanType 3 -File "$PWD\release\Dotdash.exe" -DisableRemediation | Out-String
+          $answer
+          if ($LASTEXITCODE -ne 0 -or $answer -notmatch 'found no threats') { throw 'Defender flagged the exe or could not scan it. See docs/releasing.md.' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+          retention-days: 7
+
+  # Has the private key, so it runs as little as possible: the signing tool and GitHub's own.
+  publish:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Build the signing tool
+        working-directory: server
+        run: cargo build --release --locked -p sign
+      - name: Sign
+        env:
+          DOTDASH_RELEASE_KEY: ${{ secrets.DOTDASH_RELEASE_KEY }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          & server/target/release/sign.exe release $version release/Dotdash.exe server/crates/install/release-key.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Not signed' }
+      - name: Write the checksums
+        working-directory: release
+        run: |
+          Get-FileHash Dotdash.exe, Dotdash.exe.sig, Licences.txt -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content checksums.txt
+          Get-Content checksums.txt
+      # Uploads everything to a draft first, so nobody sees half a release.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --verify-tag --title "Dotdash $env:GITHUB_REF_NAME" --generate-notes `
+            release/Dotdash.exe release/Dotdash.exe.sig release/checksums.txt release/Licences.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Not published' }
