@@ -4,3 +4,9 @@ app/config.json.broken
 
 node_modules/
 web/dist/
+
+server/target/
+web/dist-setup/
+.claude/worktrees/
+server/assets/panel.html
+server/assets/setup.html

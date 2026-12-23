@@ -1,5 +1,5 @@
 // Draws the Dotdash icon: a dithered gauge that ends in red, above a dot and a dash.
-// `node scripts/icon.mjs` writes app/home-icon.png (home screen) and app/icon.ico (by the clock, browser tabs).
+// `node scripts/icon.mjs` writes server/assets/home-icon.png (home screen) and icon.ico (by the clock, browser tabs).
 import { writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 
@@ -122,7 +122,7 @@ const ico = (images) => {
   return Buffer.concat([head, ...files]);
 };
 
-const app = (name) => new URL(`../../app/${name}`, import.meta.url);
+const app = (name) => new URL(`../../server/assets/${name}`, import.meta.url);
 writeFileSync(app("home-icon.png"), png(enlarge(draw(36, { cut: false }), 5)));
 writeFileSync(app("icon.ico"), ico([...[16, 20, 24, 32, 40, 48].map((size) => draw(size, { cut: true })), enlarge(draw(32, { cut: true }), 8)]));
-console.log("app/home-icon.png and app/icon.ico written");
+console.log("server/assets: home-icon.png and icon.ico written");

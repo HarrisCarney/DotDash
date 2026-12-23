@@ -1,6 +1,6 @@
 # Plan: Dotdash as a standalone app
 
-Status: **waiting for the user's review** (2026-12-23). Nothing below is built yet.
+Status: **approved** (2026-12-23), being built on the `standalone` branch. The exact API is in `api.md`.
 
 ## Goal
 
@@ -72,17 +72,7 @@ Same look as the dashboard, light and dark, made with dithercn parts. In order: 
 
 ### API
 
-As now: every `/api/` call needs `X-Key`; `/api/setup*` also only from this PC.
-
-- `GET /api/state?panel=1`: `cpu cpuT gpu gpuT fps low ms ram ramMax vram vramMax watts micOff mute vol apps`, plus
-  - `game`: `{ name, seconds }` or null
-  - `mix`: `{ game: { name, vol } | null, chat: { name, vol } | null }`, `vol` 0 to 100
-  - `fpsState`: `ok`, `nogame`, `permission`, `signout` or `error` (replaces `riva`)
-- `POST /api/do`: `{ a, i?, v? }` with `mic mute volup voldown launch play prev next`, and new: `gamevol` and `chatvol` with `v` 0 to 100
-- `GET /api/icon?i=n`: as now
-- `GET /api/setup`: apps, found apps, pairing addresses, chat app and choices, start with Windows, updates, and what is working
-- `POST /api/setup/apps`, `/chat`, `/startup`, `/updates`, `/permission`, `/update-now`
-- Dropped, because nothing shows them: `ping down up talk ab`, and the unused "Ask Claude" keys
+See `api.md`. Dropped, because nothing shows them: `ping down up talk ab`, and the unused "Ask Claude" keys.
 
 ## Steps
 
@@ -102,8 +92,8 @@ Publishing to GitHub waits until the user sets up the repository.
 - **"Windows protected your PC"** appears on a friend's first download, because the exe is not signed with a paid certificate. "More info", then "Run anyway". SignPath may do this free for open source projects.
 - **ChatMix**: `C:\Tools\ChatMix-NoSonar.ps1` runs on this PC and also sets per-program volumes, but only when a SteelSeries headset's wheel moves.
 
-## Waiting for the user
+## Decided by the user
 
-1. Public GitHub repository, or no automatic updates?
-2. CPU temperature: hidden without Afterburner (suggested), or an optional PawnIO driver? PawnIO is signed and maintained, but it needs administrator rights whenever it is read, and there are reports of anti-cheat systems objecting to it.
-3. Is one administrator prompt and one sign-out fine for FPS?
+1. The GitHub repository will be public.
+2. No driver for the CPU temperature, so no PawnIO: nothing that could upset an anti-cheat system. The gauge is hidden unless Afterburner is running.
+3. One administrator prompt is fine.

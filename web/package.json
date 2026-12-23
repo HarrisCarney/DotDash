@@ -5,11 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node node_modules/typescript/bin/tsc --noEmit && node node_modules/vite/bin/vite.js build && node scripts/publish.mjs"
+    "build": "node node_modules/typescript/bin/tsc --noEmit && node node_modules/vite/bin/vite.js build && node node_modules/vite/bin/vite.js build --mode setup && node scripts/publish.mjs",
+    "mock": "node scripts/mock.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
     "cn": "^0.5.2",
+    "qrcode-generator": "^2.0.4",
+    "radix-ui": "^1.9.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.3"

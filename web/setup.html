@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="/icon.ico" />
+    <title>Dotdash setup</title>
+    <script>
+      // Dark or light follows the device, before the first paint.
+      (function () {
+        var m = matchMedia("(prefers-color-scheme: light)");
+        function set() {
+          document.documentElement.classList.toggle("dark", !m.matches);
+          document.querySelector("meta[name=theme-color]").content = m.matches ? "#dcdccf" : "#000000";
+        }
+        set();
+        m.addEventListener("change", set);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/setup/main.tsx"></script>
+  </body>
+</html>

@@ -81,7 +81,7 @@ The iPad loads the page over plain `http://`, so browser features that need a se
 
 ## Under discussion, not approved
 
-Replacing `app/` with a standalone Rust .exe that needs neither Afterburner nor RivaTuner and updates itself from GitHub: see `docs/plan.md`, on the `standalone` branch. The user asked for it and wants to review the plan before anything is built. Don't install PawnIO without asking.
+Replacing `app/` with a standalone Rust .exe that needs neither Afterburner nor RivaTuner and updates itself from GitHub: see `docs/plan.md`, on the `standalone` branch. The user approved the plan on 2026-12-23. No drivers (so no PawnIO) and nothing else that could upset an anti-cheat system.
 
 Rust is installed for this user through Scoop (`rustup-gnu` and `mingw`). Both `bin` folders have to be on PATH to build: `mingw` supplies the `dlltool` and `as` that the `windows` crate needs.
 
