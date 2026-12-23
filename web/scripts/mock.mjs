@@ -68,6 +68,10 @@ const act = ({ a, v }) => {
   if (a === "mute") sound.mute = !sound.mute;
   if (a === "volup") vol.all = Math.min(100, vol.all + 4);
   if (a === "voldown") vol.all = Math.max(0, vol.all - 4);
+  if (a === "vol") {
+    vol.all = v;
+    if (v > 0) sound.mute = false;
+  }
   if (a === "gamevol") vol.game = v;
   if (a === "chatvol") vol.chat = v;
 };
