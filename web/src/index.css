@@ -64,21 +64,9 @@ body {
 }
 
 /* readings */
-/* The columns: big tile, gauges, sliders. The keys below keep the same edges. */
+/* The columns: big tile, gauges. The keys below keep the same edges. */
 #p {
-  --big: 1.7fr;
-  --slider: clamp(48px, 9vmin, 78px);
-  --side: clamp(4px, 0.8vmin, 10px);
-  --cols: var(--big) 2fr;
-}
-#p[data-sliders="1"] {
-  --mix: calc(var(--slider) + var(--side) * 4);
-}
-#p[data-sliders="2"] {
-  --mix: calc(var(--slider) * 2 + var(--side) * 2);
-}
-#p:not([data-sliders="0"]) {
-  --cols: var(--big) 2fr var(--mix);
+  --cols: 1.7fr 2fr;
 }
 #read {
   display: grid;
@@ -176,62 +164,6 @@ body {
   padding-left: 0.3em;
   font: 500 max(10px, calc(var(--gauge) * 0.07)) / 1 Outfit, system-ui, sans-serif;
   color: var(--dim);
-}
-
-/* sliders */
-#mix {
-  container-type: normal;
-}
-#mix .tile-in {
-  flex-direction: row;
-  align-items: stretch;
-}
-.fader {
-  width: var(--slider);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: clamp(8px, 1.8vmin, 16px);
-  padding: clamp(12px, 2.6vmin, 24px) 0 clamp(10px, 2.2vmin, 20px);
-  touch-action: none;
-  cursor: grab;
-  outline: none;
-}
-.fader.held {
-  cursor: grabbing;
-}
-.fader b {
-  font-size: clamp(20px, 3.7vmin, 32px);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 0.74;
-}
-.fader-track {
-  flex: 1;
-  min-height: 0;
-  align-self: stretch;
-  display: grid;
-  place-items: start center;
-}
-.fader-track svg {
-  display: block;
-}
-.fader-gap {
-  fill: var(--tile);
-}
-.fader:focus-visible svg {
-  outline: 3px solid var(--foreground);
-  outline-offset: 4px;
-}
-.fader > span {
-  max-width: 100%;
-  padding: 0 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: clamp(12px, 1.9vmin, 17px);
-  font-weight: 600;
-  line-height: 1.2;
 }
 
 /* clock: the sky takes what the time leaves. */
@@ -386,33 +318,129 @@ button:focus-visible {
   background: var(--off);
   color: #fff;
 }
+/* volume: the mute button, then one slider or two. */
 #vol {
-  grid-column: 2 / -1;
   display: grid;
-  grid-template-columns: 1fr 1.2fr 1fr;
+  grid-template: minmax(0, 1fr) / auto minmax(0, 1fr);
 }
-#vol svg {
-  height: clamp(21px, 3.4vmin, 28px);
-  margin: auto;
-}
-#lv {
-  line-height: 1.15;
-}
-#lv b {
-  display: block;
-  font-size: clamp(30px, 4.6vmin, 40px);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+#mute {
+  width: clamp(58px, 12vmin, 104px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 1.2vmin, 10px);
+  background: var(--key);
+  font-size: clamp(13px, 2.1vmin, 17px);
   line-height: 1;
 }
-#lv small {
-  font-size: max(13px, 0.72em);
-  color: var(--dim);
-  font-weight: 500;
+#mute:active {
+  background: var(--key-down);
 }
-#lv.off b,
-#lv.off small {
+#mute svg {
+  height: clamp(18px, 3.3vmin, 27px);
+  flex: none;
+}
+#vol.off #mute,
+.fader.off b {
   color: var(--off-text);
+}
+.faders {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  min-width: 0;
+}
+/* All of it takes the finger, not only the track. */
+.fader {
+  min-width: 0;
+  display: grid;
+  grid-template: "name track number" minmax(0, 1fr) / clamp(56px, 10.5vmin, 88px) minmax(0, 1fr) 1.75em;
+  align-items: center;
+  column-gap: clamp(10px, 1.8vmin, 16px);
+  padding: 0 clamp(12px, 2.2vmin, 20px);
+  font-size: clamp(20px, 3.4vmin, 28px);
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+}
+.fader.alone {
+  grid-template: "track number" minmax(0, 1fr) / minmax(0, 1fr) 1.75em;
+  font-size: clamp(28px, 4.8vmin, 40px);
+}
+.fader.held {
+  cursor: grabbing;
+}
+.fader[aria-disabled] {
+  cursor: default;
+}
+.fader b {
+  grid-area: number;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.74;
+}
+.fader span {
+  grid-area: name;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(13px, 2.1vmin, 17px);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.fader-track {
+  grid-area: track;
+  align-self: stretch;
+  min-height: 0;
+  display: grid;
+  align-items: center;
+}
+.fader-track svg {
+  display: block;
+  fill: var(--foreground);
+}
+.fader-rail {
+  opacity: 0.14;
+}
+.fader-gap {
+  fill: var(--tile);
+}
+#vol.off .fader-ramp {
+  fill: var(--none);
+}
+.fader:focus-visible svg {
+  outline: 3px solid var(--foreground);
+  outline-offset: 4px;
+}
+/* Too low for two rows of 44 pixels: side by side. */
+@container (max-height: 87px) {
+  .faders {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+/* Too narrow for one line, or two sharing it: the words above the track. */
+@container (max-width: 440px) or (max-height: 87px) {
+  .fader:not(.alone) {
+    grid-template: "name number" auto "track track" minmax(24px, 1fr) / minmax(0, 1fr) auto;
+    row-gap: 2px;
+    padding: 6px 12px 3px;
+    font-size: clamp(17px, 2.6vmin, 21px);
+  }
+  .fader span {
+    font-size: clamp(13px, 2.1vmin, 16px);
+    line-height: 1.1;
+  }
+}
+@container (max-width: 380px) {
+  .fader.alone {
+    grid-template: "number" auto "track" minmax(24px, 1fr) / minmax(0, 1fr);
+    padding: 16px 14px 8px;
+  }
+  .fader.alone b {
+    text-align: left;
+  }
 }
 /* Each key has the shape of a Steam cover, 460 by 215, and is filled by it. */
 #apps {
@@ -490,7 +518,7 @@ button:focus-visible {
 /* Room to stack three gauges, with a wider big tile. */
 @media (orientation: landscape) and (min-height: 600px) {
   #p[data-gauges="3"] {
-    --big: 4fr;
+    --cols: 4fr 2fr;
   }
   [data-gauges="3"] #gauges {
     grid-template: repeat(3, minmax(0, 1fr)) / minmax(0, 1fr);
@@ -506,15 +534,8 @@ button:focus-visible {
   #p {
     grid-template: minmax(0, 1fr) clamp(64px, 9vh, 104px) auto / minmax(0, 1fr);
   }
-  /* The sliders stand beside the big tile, so the gauges keep their size. */
   #read {
     grid-template: minmax(0, 1.25fr) minmax(0, 2fr) / minmax(0, 1fr);
-  }
-  #p:not([data-sliders="0"]) #read {
-    grid-template-columns: minmax(0, 1fr) var(--mix);
-  }
-  #gauges {
-    grid-area: 2 / 1 / 3 / -1;
   }
   #ctl {
     grid-template-columns: 1fr 2fr;
@@ -553,18 +574,12 @@ button:focus-visible {
   }
 }
 @media (orientation: portrait) and (max-width: 600px) {
-  #p:not([data-sliders="0"]) #read {
-    grid-template-rows: minmax(0, 1.8fr) minmax(0, 2fr);
+  #p {
+    grid-template-rows: minmax(0, 1fr) clamp(94px, 12.4vh, 104px) auto;
   }
   /* Phones: two to a row, until there are too many. */
   #apps:not(:has(> :nth-child(5))) {
     --app: calc((100% - var(--gap)) / 2);
-  }
-}
-
-@media (max-height: 500px) {
-  #lv b {
-    font-size: 26px;
   }
 }
 

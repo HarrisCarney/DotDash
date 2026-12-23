@@ -1,62 +1,53 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 
-import type { PanelState } from "../api";
+import type { Action, PanelState } from "../api";
 import { loadPicture } from "../app-picture";
 import type { AppPicture } from "../app-picture";
+import type { Slider } from "../use-panel";
+import { Fader } from "./fader";
 import { PixelIcon } from "./pixel-icon";
-
-/** Taps once, or repeats while held. */
-const HoldButton = ({ label, icon, onPress }: { label: string; icon: "minus" | "plus"; onPress: () => void }) => {
-  const timer = useRef(0);
-  const stop = () => {
-    clearTimeout(timer.current);
-    clearInterval(timer.current);
-  };
-  useEffect(() => stop, []);
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onPress}
-      onPointerDown={() => {
-        stop();
-        timer.current = window.setTimeout(() => {
-          timer.current = window.setInterval(onPress, 160);
-        }, 380);
-      }}
-      onPointerUp={stop}
-      onPointerCancel={stop}
-      onPointerLeave={stop}
-    >
-      <PixelIcon name={icon} />
-    </button>
-  );
-};
 
 type SoundProps = {
   state: PanelState;
-  onMic: () => void;
-  onMute: () => void;
-  onUp: () => void;
-  onDown: () => void;
+  sliders: readonly Slider[];
+  act: (action: Action, detail?: { v: number }) => Promise<void>;
+  /** A finger landed on a slider, or left. */
+  onHold: (on: boolean) => void;
 };
 
-export const Sound = ({ state, onMic, onMute, onUp, onDown }: SoundProps) => {
-  const micOff = state.micOff;
+/** The microphone, and the volume: of the PC, or of the game and the voice chat while playing. */
+export const Sound = ({ state, sliders, act, onHold }: SoundProps) => {
+  const { micOff, mute, vol, mix } = state;
+  const each = {
+    vol: { label: "PC volume", name: "PC", value: vol },
+    gamevol: { label: `${mix.game?.name} volume`, name: "Game", value: mix.game?.vol ?? null },
+    chatvol: { label: `${mix.chat?.name} volume`, name: mix.chat?.name ?? "Chat", value: mix.chat?.vol ?? null },
+  };
   return (
     <section id="ctl" aria-label="Sound">
-      <button type="button" id="mic" className={micOff ? "key off" : "key"} onClick={onMic}>
+      <button type="button" id="mic" className={micOff ? "key off" : "key"} onClick={() => void act("mic")}>
         <PixelIcon name={micOff ? "micOff" : "mic"} />
         <span>{micOff === null ? "No mic" : micOff ? "Mic off" : "Mic on"}</span>
       </button>
-      <div id="vol" className="key">
-        <HoldButton label="Volume down" icon="minus" onPress={onDown} />
-        <button type="button" id="lv" className={state.mute ? "off" : undefined} onClick={onMute}>
-          <b>{state.vol ?? "–"}</b>
-          <small>{state.mute ? "Muted" : "Volume"}</small>
+      <div id="vol" className={mute ? "tile off" : "tile"}>
+        <button type="button" id="mute" aria-label={mute ? "Unmute the PC" : "Mute the PC"} onClick={() => void act("mute")}>
+          <PixelIcon name={mute ? "soundOff" : "sound"} />
+          <span>{mute ? "Muted" : "Volume"}</span>
         </button>
-        <HoldButton label="Volume up" icon="plus" onPress={onUp} />
+        <div className="faders">
+          {sliders.map((which) => (
+            <Fader
+              key={which}
+              {...each[which]}
+              // On its own it is what the button beside it already says.
+              name={sliders.length > 1 ? each[which].name : undefined}
+              off={which === "vol" && mute === true}
+              onChange={(v) => act(which, { v })}
+              onHold={onHold}
+            />
+          ))}
+        </div>
       </div>
     </section>
   );

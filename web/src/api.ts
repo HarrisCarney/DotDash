@@ -19,7 +19,7 @@ export type PanelState = {
   apps: string[];
 };
 
-export type Action = "mic" | "mute" | "volup" | "voldown" | "launch" | "gamevol" | "chatvol";
+export type Action = "mic" | "mute" | "vol" | "gamevol" | "chatvol" | "launch";
 
 /** Thrown when the PC does not accept this device's key. */
 export class KeyError extends Error {}

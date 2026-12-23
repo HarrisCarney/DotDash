@@ -1,5 +1,5 @@
 // The built pages with made-up readings, for looking at them without the server: `node scripts/mock.mjs [port] [mode]`.
-// Modes: game, hot, menu (over 1000 FPS), nochat, loading (a game without FPS), noperm, signout, idle, noab (no CPU temperature),
+// Modes: game, hot, menu (over 1000 FPS), nochat, loading (a game without FPS), noperm, signout, idle, noab (no CPU temperature), quiet (a game without sound), nosound (no speakers),
 // long (long names, just started). Join them with a comma: idle,noab. Switch with /mode/<name>, or open a page with ?mode=<name> to have several at once.
 // For the setup page: POST /test/set merges fields into its reply ({ "refuse": "words" } makes the permission question fail, { "status": 500 } everything), /test/sent lists what the page has sent.
 import { existsSync, readFileSync } from "node:fs";
@@ -51,8 +51,8 @@ const state = (mode) => {
     game: playing ? { name: game, seconds } : null,
     cpu: hot ? 100 : 37, cpuT: is("noab") ? null : hot ? 104 : 62, gpu: hot ? 99 : 81, gpuT: hot ? 94 : 58,
     ram: 14.2, ramMax: 32, vram: 6.1, vramMax: 12, watts: 180,
-    micOff: hot || sound.micOff, mute: hot || sound.mute, vol: hot ? 100 : vol.all,
-    mix: { game: playing ? { name: game, vol: vol.game } : null, chat: is("nochat") ? null : { name: chat, vol: vol.chat } },
+    micOff: hot || sound.micOff, mute: hot || sound.mute, vol: is("nosound") ? null : hot ? 100 : vol.all,
+    mix: { game: playing && !is("quiet") ? { name: game, vol: vol.game } : null, chat: is("nochat") ? null : { name: chat, vol: vol.chat } },
     apps: setup.apps.map((app) => app.name),
   };
 };
