@@ -1,6 +1,11 @@
 use std::path::Path;
 
 fn main() {
+    // The administrator steps run this same exe, from a folder that any program of the user can write to. This makes
+    // Windows look for its own DLLs in System32 only. The gnu tools have no such option, so releases use Microsoft's.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    }
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=dotdash.manifest");
     println!("cargo:rerun-if-changed=assets");

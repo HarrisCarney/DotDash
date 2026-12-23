@@ -48,7 +48,7 @@ const Before = ({ asking, onTurnOn, onClose, onGone }: { asking: boolean; onTurn
         </li>
         <li>
           <b>Changed your mind?</b>
-          <span>Turning it off here removes Dotdash’s part. PawnIO itself can be uninstalled in Windows, like an app.</span>
+          <span>Turn it off here, and PawnIO goes too, unless another program may need it.</span>
         </li>
       </ul>
       <div className="actions">

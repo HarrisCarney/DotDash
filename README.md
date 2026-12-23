@@ -31,21 +31,23 @@ New, unsigned programs that update themselves are sometimes mistaken for malware
 - After the administrator prompt, your account may count frames (Windows calls this the group Performance Log Users), and the firewall lets devices on private networks reach Dotdash and nothing else.
 - It starts with Windows only if you turn that on.
 
-It installs no driver and puts nothing inside your games.
+It puts nothing inside your games, and it installs no driver unless you ask for one:
+
+### CPU temperature (optional)
+
+Windows does not offer the CPU temperature to normal programs. If MSI Afterburner is running, Dotdash shows Afterburner's reading. Without it, you can turn on Dotdash's own reading on the setup page. It is off at first, because it downloads and installs a driver called [PawnIO](https://pawnio.eu) and a small service in `Program Files\Dotdash` that reads this one number.
+
+FACEIT has refused to start games while PawnIO was installed, more than once, until PawnIO updates fixed it. We found no confirmed bans, but no anti-cheat company has said it is safe either. Turning it off removes the service, and PawnIO too, unless another program may need it.
 
 ## Updates and privacy
 
 Once a day, Dotdash asks GitHub whether there is a newer version. It only installs one with the right signature, never during a game, and goes back to the previous version if the new one does not start. You can turn this off on the setup page.
 
-Asking GitHub is the only thing it does on the internet. Your readings stay on your own network.
+Asking GitHub is the only thing it does on the internet, besides downloading PawnIO from there if you turn that on. Your readings stay on your own network.
 
 ## Remove it
 
-Open **Settings > Apps > Installed apps**, find Dotdash and choose **Uninstall**. It asks whether to keep your settings. It also shows the administrator prompt once more, to take back the firewall rule and the permission. The program file itself goes to your temporary files, because a running program cannot delete itself.
-
-## Try it without installing
-
-`Dotdash.exe --portable` changes nothing on your PC and keeps its settings beside the program. It does not update itself.
+Open **Settings > Apps > Installed apps**, find Dotdash and choose **Uninstall**. It asks whether to keep your settings. It also shows the administrator prompt again, to take back the firewall rule and the permission, and once more if you had turned on the CPU temperature. The program file itself goes to your temporary files, because a running program cannot delete itself.
 
 ## Licences
 

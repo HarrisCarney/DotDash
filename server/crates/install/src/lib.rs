@@ -15,7 +15,7 @@ mod version;
 
 pub use permission::{permission, request_permission, Permission};
 pub use process::on_close;
-pub use setup::{set_starts_with_windows, starts_with_windows};
+pub use setup::{on_uninstall, set_starts_with_windows, starts_with_windows};
 pub use version::version;
 
 use places::Places;

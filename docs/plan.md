@@ -96,7 +96,7 @@ Publishing to GitHub waits until the user sets up the repository.
 ## Decided by the user
 
 1. The GitHub repository will be public.
-2. CPU temperature: Afterburner's when it is running. Dotdash's own reading through PawnIO is allowed because anti-cheat systems accept it now, but it is **off until the user turns it on**, since it installs a driver. What was found on 2026-12-23:
+2. CPU temperature: Afterburner's when it is running. Dotdash's own reading through PawnIO is allowed as an option that is **off until the user turns it on**, since it installs a driver. What was found on 2026-12-23:
    - FACEIT blocked PawnIO's signature in 2025 and again in July 2026. Both times a newly signed version fixed it; 2.2.0 is the current one. The game refused to start. One forum post claimed bans, without evidence; no confirmed ones were found, and no anti-cheat company has said PawnIO is safe.
    - No reports of trouble with EA Javelin (Battlefield 6), Vanguard, Easy Anti-Cheat or BattlEye, but no official word from any of them either.
    - The driver only answers administrators and the system. Its author advises a small system service that passes on just the reading, rather than opening the driver to everyone.

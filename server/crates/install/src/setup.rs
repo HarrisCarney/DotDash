@@ -1,6 +1,7 @@
 //! Copying Dotdash to its place, and taking it away again.
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use crate::places::{same_file, Places};
@@ -169,6 +170,15 @@ fn remove(file: &Path) -> Result<(), String> {
 
 // ---------- removing ----------
 
+/// `Err` when something is still there, and `Ok` with words when it is gone but there is something to tell.
+type AlsoRemove = fn() -> Result<Option<String>, String>;
+static ALSO: Mutex<Option<AlsoRemove>> = Mutex::new(None);
+
+/// What else to remove, while the program is still there to do it. Call it before `begin`.
+pub fn on_uninstall(work: AlsoRemove) {
+    *ALSO.lock().unwrap() = Some(work);
+}
+
 /// Settings > Apps > Uninstall. Windows has already asked whether to remove Dotdash.
 pub fn uninstall(places: &Places, quiet: bool) -> i32 {
     let keep = if quiet {
@@ -179,6 +189,16 @@ pub fn uninstall(places: &Places, quiet: bool) -> i32 {
             Some(keep) => keep,
             None => return 1,
         }
+    };
+    // Before anything else goes: without Dotdash, nothing could remove this later.
+    let also = *ALSO.lock().unwrap();
+    let news = match also.map_or(Ok(None), |work| work()) {
+        Ok(news) => news,
+        Err(_) if quiet => return 1,
+        Err(why) => match dialog::ask(&format!("{why}\n\nA part of Dotdash is still on this PC. Remove the rest anyway?")) {
+            Some(true) => None,
+            _ => return 1,
+        },
     };
     if let Err(why) = process::close_running(places) {
         if !quiet {
@@ -207,6 +227,9 @@ pub fn uninstall(places: &Places, quiet: bool) -> i32 {
 
     if !quiet {
         let mut text = String::from("Dotdash has been removed.");
+        if let Some(news) = news {
+            text += &format!("\n\n{news}");
+        }
         if !undone {
             text += "\n\nThe firewall rule and the permission to count frames are still there, because the administrator prompt was not approved.";
         }

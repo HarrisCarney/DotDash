@@ -31,6 +31,10 @@ fn main() {
         }
         return;
     }
+    install::on_uninstall(|| match cputemp::turn_off() {
+        Err(why) if matches!(cputemp::status(), cputemp::Status::On | cputemp::Status::Failed) => Err(why),
+        done_or_news => Ok(done_or_news.err()),
+    });
     match install::begin(&args) {
         install::Next::Exit(code) => exit(code),
         install::Next::Run { first_run } => {
