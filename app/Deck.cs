@@ -1,4 +1,4 @@
-// Side Panel: a phone control panel for this PC. Plain C# 5 so Windows' built-in PowerShell can compile it.
+// Dotdash: a phone control panel for this PC. Plain C# 5 so Windows' built-in PowerShell can compile it.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -18,7 +18,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-namespace SidePanel
+namespace Dotdash
 {
     public class AppItem { public string name { get; set; } public string target { get; set; } }
 
@@ -46,35 +46,49 @@ namespace SidePanel
             LoadConfig();
             string setupUrl = "http://127.0.0.1:" + cfg.port + "/setup#" + cfg.key;
 
-            var listener = new TcpListener(IPAddress.Any, cfg.port);
-            try { listener.ExclusiveAddressUse = true; } catch { }
-            try { listener.Start(); }
-            catch (SocketException)
+            var main = Listen(cfg.port);
+            if (main == null)
             {
-                Console.WriteLine("Port " + cfg.port + " is busy. Side Panel is probably already running in another window.");
-                Console.WriteLine("If not, change \"port\" in app\\config.json and start again.");
+                // Port busy: almost always Dotdash already running by the clock, so just show its setup page.
                 if (openBrowser) Open(setupUrl);
                 return;
             }
-            AppDomain.CurrentDomain.ProcessExit += delegate { Talk.Set(false); };
+            // Port 80 is what browsers use when an address has no number in it. Without it, panel.local needs ":8765".
+            var plain = cfg.port == 80 ? null : Listen(80);
+            nameUrl = "http://" + LocalName.Host + (plain != null || cfg.port == 80 ? "" : ":" + cfg.port);
+            AppDomain.CurrentDomain.ProcessExit += delegate { Talk.Set(false); var x = smiProcess; try { if (x != null) x.Kill(); } catch { } };
             Console.CancelKeyPress += delegate { Talk.Set(false); };
 
             Background(StatsLoop);
             Background(WatchdogLoop);
             Background(PingLoop);
             Background(NvidiaLoop);
-            Console.WriteLine();
-            Console.WriteLine("  Side Panel is running. Keep this window open (minimised is fine).");
-            Console.WriteLine("  Close it to stop.");
-            Console.WriteLine();
-            Console.WriteLine("  Setup page:  " + setupUrl);
-            Console.WriteLine();
+            Background(delegate { Accept(main); });
+            if (plain != null) Background(delegate { Accept(plain); });
+            LocalName.Start();
             if (openBrowser) Open(setupUrl);
 
+            // The icon by the clock takes over from the window.
+            Console.SetOut(TextWriter.Null); Console.SetError(TextWriter.Null);
+            Native.FreeConsole();
+            Tray.Run(dir, setupUrl, nameUrl.Substring(7), Open);
+            Environment.Exit(0);
+        }
+
+        static string nameUrl; // the address with a name in it, http://panel.local
+
+        static TcpListener Listen(int port)
+        {
+            var l = new TcpListener(IPAddress.Any, port);
+            try { l.ExclusiveAddressUse = true; } catch { }
+            try { l.Start(); return l; } catch (SocketException) { return null; }
+        }
+        static void Accept(TcpListener l)
+        {
             while (true)
             {
-                TcpClient c = listener.AcceptTcpClient();
-                ThreadPool.QueueUserWorkItem(delegate { Handle(c); });
+                try { TcpClient c = l.AcceptTcpClient(); ThreadPool.QueueUserWorkItem(delegate { Handle(c); }); }
+                catch (SocketException) { Thread.Sleep(200); } // a caller that hung up, or the network coming back after sleep
             }
         }
 
@@ -164,7 +178,8 @@ namespace SidePanel
                 if (path == "/setup" && local) { SendFile(s, "setup.html", "text/html; charset=utf-8"); return; }
                 if (path == "/qrcode.js") { SendFile(s, "qrcode.js", "text/javascript; charset=utf-8"); return; }
                 if (path == "/outfit.woff2") { SendFile(s, "outfit.woff2", "font/woff2"); return; }
-                if (path == "/icon.png") { SendFile(s, "icon.png", "image/png"); return; }
+                if (path == "/home-icon.png") { SendFile(s, "home-icon.png", "image/png"); return; }
+                if (path == "/icon.ico") { SendFile(s, "icon.ico", "image/x-icon"); return; }
             }
             if (!path.StartsWith("/api/")) { Send(s, 404, "text/plain", "Not found"); return; }
             if (!KeyOk(key)) { Send(s, 401, "text/plain", "Wrong or missing key"); return; }
@@ -206,6 +221,7 @@ namespace SidePanel
                 o["apps"] = cfg.apps;
                 if (path == "/api/setup/all") o["found"] = Finder.Find();
                 o["phone"] = "http://" + LanAddress() + ":" + cfg.port + "/#" + cfg.key;
+                if (LocalName.Running) o["named"] = nameUrl + "/#" + cfg.key;
                 SendJson(s, o); return;
             }
             Send(s, 404, "text/plain", "Not found");
@@ -364,6 +380,7 @@ namespace SidePanel
         }
 
         // One nvidia-smi process feeds the graphics readings, and only runs while a phone is watching.
+        static volatile Process smiProcess; // stopped with Dotdash, or it would run on by itself
         static void NvidiaLoop()
         {
             while (true)
@@ -372,10 +389,10 @@ namespace SidePanel
                 try
                 {
                     var p = new ProcessStartInfo("nvidia-smi", "-i 0 --query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw --format=csv,noheader,nounits -lms 1500");
-                    p.UseShellExecute = false; p.RedirectStandardOutput = true;
+                    p.UseShellExecute = false; p.RedirectStandardOutput = true; p.CreateNoWindow = true;
                     using (var x = Process.Start(p))
                     {
-                        string line;
+                        smiProcess = x; string line;
                         while ((line = x.StandardOutput.ReadLine()) != null)
                         {
                             var f = line.Split(','); var v = new float?[5]; float n;
@@ -549,11 +566,13 @@ namespace SidePanel
         }
         public static byte[] CoverIn(string lib, string id)
         {
-            string d = Path.Combine(lib, id), old = Path.Combine(lib, id + "_library_600x900.jpg");
+            string d = Path.Combine(lib, id); // the wide cover first: the keys on the panel have its shape
             if (Directory.Exists(d))
-                foreach (var pat in new[] { "library_600x900.jpg", "library_capsule.jpg", "header.jpg", "library_header.jpg" })
+                foreach (var pat in new[] { "library_header.jpg", "header.jpg", "library_hero.jpg", "library_600x900.jpg", "library_capsule.jpg" })
                     foreach (var f in Directory.GetFiles(d, pat, SearchOption.AllDirectories)) return File.ReadAllBytes(f);
-            return File.Exists(old) ? File.ReadAllBytes(old) : null;
+            foreach (var end in new[] { "_header.jpg", "_library_600x900.jpg" }) // where older versions of Steam keep them
+                if (File.Exists(Path.Combine(lib, id + end))) return File.ReadAllBytes(Path.Combine(lib, id + end));
+            return null;
         }
 
         [StructLayout(LayoutKind.Sequential)] struct SIZE { public int w, h; }
@@ -565,9 +584,24 @@ namespace SidePanel
 
         static byte[] ShellIcon(string path)
         {
+            byte[] big = ShellIcon(path, 256);
+            using (var m = new MemoryStream(big)) using (var b = new Bitmap(m)) if (!OnlyASpeck(b)) return big;
+            return ShellIcon(path, 48);
+        }
+        // For a program without a large icon, Windows puts the small one in the middle of an empty frame.
+        static bool OnlyASpeck(Bitmap b)
+        {
+            int half = b.Width / 2, speck = b.Width / 6, frame = b.Width * 3 / 8;
+            for (int y = half - frame; y < half + frame; y++)
+                for (int x = half - frame; x < half + frame; x++)
+                    if ((Math.Abs(x - half) > speck || Math.Abs(y - half) > speck) && b.GetPixel(x, y).A > 24) return false;
+            return true;
+        }
+        static byte[] ShellIcon(string path, int size)
+        {
             Guid iid = typeof(IShellItemImageFactory).GUID; IShellItemImageFactory f;
             SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out f);
-            IntPtr h; f.GetImage(new SIZE { w = 128, h = 128 }, 4, out h); // 4 = icon only
+            IntPtr h; f.GetImage(new SIZE { w = size, h = size }, 4, out h); // 4 = icon only
             try
             {
                 using (var raw = Image.FromHbitmap(h))
@@ -636,6 +670,7 @@ namespace SidePanel
 
     static class Native
     {
+        [DllImport("kernel32.dll")] public static extern bool FreeConsole();
         [DllImport("kernel32.dll")] public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
         [DllImport("kernel32.dll")] public static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX m);
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);

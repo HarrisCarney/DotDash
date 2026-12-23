@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="/icon.ico" />
+    <link rel="apple-touch-icon" href="/home-icon.png" />
+    <title>Dotdash</title>
+    <script>
+      // Dark or light follows the device, before the first paint.
+      (function () {
+        var m = matchMedia("(prefers-color-scheme: light)");
+        function set() {
+          document.documentElement.classList.toggle("dark", !m.matches);
+          document.querySelector("meta[name=theme-color]").content = m.matches ? "#dcdccf" : "#000000";
+        }
+        set();
+        m.addEventListener("change", set);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

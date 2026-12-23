@@ -1,0 +1,488 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+@font-face {
+  font-family: Outfit;
+  src: url(/outfit.woff2) format("woff2");
+  font-weight: 100 900;
+}
+
+/* Light: a warm grey, like an old handheld's screen. */
+:root {
+  --background: #dcdccf;
+  --foreground: #14150f;
+  --primary: #14150f;
+  --tile: #ecece2;
+  --key: #cbcbbc;
+  --key-down: #b5b5a4;
+  --dim: #55564a;
+  --none: #a3a394;
+  --line: #d2d2c4;
+  --cpu: #b4500a;
+  --gpu: #6d3fc4;
+  --ok: #2c7a2a;
+  --use: #96690a;
+  --warm: #c04e08;
+  --hot: #c42318;
+  --off: #c42318;
+  --off-text: #a3170e;
+}
+
+.dark {
+  --background: #000000;
+  --foreground: #ffffff;
+  --primary: #ffffff;
+  --tile: #101012;
+  --key: #1f1f23;
+  --key-down: #36363c;
+  --dim: #9a9aa2;
+  --none: #4b4b52;
+  --line: #27272c;
+  --cpu: #ff9d3d;
+  --gpu: #b18cff;
+  --ok: #6fdc5a;
+  --use: #f7c94b;
+  --warm: #ff9142;
+  --hot: #ff4a3d;
+  --off: #d9352b;
+  --off-text: #ff6a5e;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-muted: var(--key);
+  --color-muted-foreground: var(--dim);
+  --color-border: var(--line);
+  --color-ring: var(--foreground);
+  --color-popover: var(--tile);
+  --color-popover-foreground: var(--foreground);
+  --color-dither-ink: var(--dither-ink);
+  --color-dither-paper: var(--dither-paper);
+  --color-dither-blue: var(--dither-color-blue);
+  --color-dither-purple: var(--dither-color-purple);
+  --color-dither-green: var(--dither-color-green);
+  --color-dither-pink: var(--dither-color-pink);
+  --color-dither-orange: var(--dither-color-orange);
+  --color-dither-red: var(--dither-color-red);
+  --color-dither-grey: var(--dither-color-grey);
+}
+
+@layer base {
+  :root {
+    --dither-ink: var(--primary);
+    --dither-paper: var(--background);
+    --dither-cell: 3px;
+    --dither-color-blue: oklch(0.56 0.18 248);
+    --dither-color-purple: oklch(0.53 0.22 302);
+    --dither-color-green: oklch(0.58 0.15 152);
+    --dither-color-pink: oklch(0.58 0.21 355);
+    --dither-color-orange: oklch(0.64 0.17 52);
+    --dither-color-red: oklch(0.55 0.21 27);
+    --dither-color-grey: oklch(0.55 0 0);
+    --dither-bloom: 0.6;
+  }
+  .dark {
+    --dither-ink: var(--primary);
+    --dither-paper: var(--background);
+    --dither-cell: 3px;
+    --dither-color-blue: oklch(0.72 0.14 240);
+    --dither-color-purple: oklch(0.7 0.18 304);
+    --dither-color-green: oklch(0.78 0.17 152);
+    --dither-color-pink: oklch(0.74 0.17 354);
+    --dither-color-orange: oklch(0.79 0.15 62);
+    --dither-color-red: oklch(0.68 0.2 25);
+    --dither-color-grey: oklch(0.66 0 0);
+    --dither-bloom: 1;
+  }
+}
+
+/* ---------- layout ---------- */
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+:root {
+  --gap: clamp(10px, 1.9vmin, 16px);
+  --pad: clamp(12px, 2.8vmin, 24px);
+  /* One step of the pixel corners. */
+  --px: 4px;
+}
+html,
+body {
+  height: 100%;
+  background: var(--background);
+  color: var(--foreground);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  font-family: Outfit, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+#p {
+  height: 100dvh;
+  display: grid;
+  gap: var(--gap);
+  grid-template: minmax(0, 1fr) clamp(56px, 14vh, 116px) auto / minmax(0, 1fr);
+  padding: max(var(--pad), env(safe-area-inset-top)) max(var(--pad), env(safe-area-inset-right))
+    max(var(--pad), env(safe-area-inset-bottom)) max(var(--pad), env(safe-area-inset-left));
+}
+#p.lost {
+  opacity: 0.3;
+}
+
+/* Flat shapes with stepped pixel corners. */
+.tile,
+.key {
+  clip-path: polygon(
+    0 calc(var(--px) * 3), var(--px) calc(var(--px) * 3), var(--px) var(--px), calc(var(--px) * 3) var(--px), calc(var(--px) * 3) 0,
+    calc(100% - var(--px) * 3) 0, calc(100% - var(--px) * 3) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(var(--px) * 3), 100% calc(var(--px) * 3),
+    100% calc(100% - var(--px) * 3), calc(100% - var(--px)) calc(100% - var(--px) * 3), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - var(--px) * 3) calc(100% - var(--px)), calc(100% - var(--px) * 3) 100%,
+    calc(var(--px) * 3) 100%, calc(var(--px) * 3) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - var(--px) * 3), 0 calc(100% - var(--px) * 3)
+  );
+}
+
+/* readings */
+#read {
+  display: grid;
+  gap: var(--gap);
+  grid-template: repeat(2, minmax(0, 1fr)) / 1.7fr 1fr 1fr;
+  min-height: 0;
+}
+.tile {
+  position: relative;
+  background: var(--tile);
+  --dither-paper: var(--tile);
+  container-type: size;
+  min-width: 0;
+  min-height: 0;
+}
+#fps {
+  grid-row: 1 / 3;
+}
+.tile-in {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.label {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-size: max(13px, 9.5cqmin);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+.label svg {
+  height: 1.25em;
+}
+.cpu {
+  color: var(--cpu);
+}
+.gpu {
+  color: var(--gpu);
+}
+.value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  /* The height of the digits, so spacing is measured from them. */
+  line-height: 0.74;
+}
+.value.none {
+  color: var(--none);
+}
+
+/* A gauge as big as the tile allows, the number inside it, the name under it. */
+.stat .tile-in {
+  gap: 5cqmin;
+  padding: 7cqmin 6cqw 6cqmin;
+}
+.gauge-box {
+  /* Half as tall as it is wide, or less if the tile is short. */
+  flex: 0 1 44cqw;
+  align-self: stretch;
+  min-height: 0;
+  display: grid;
+  place-items: end center;
+}
+.stat .value {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  font-size: max(24px, calc(var(--gauge) * 0.24));
+}
+/* Beside the number, without pushing it off centre. */
+.stat .value small {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  padding-left: 0.3em;
+  font: 500 max(10px, calc(var(--gauge) * 0.07)) / 1 Outfit, system-ui, sans-serif;
+  color: var(--dim);
+}
+
+/* FPS: the number above its chart, or beside it when the tile is wide. Sized so 1000 and up still fits. */
+#fps .label {
+  font-size: max(14px, 6cqmin);
+}
+.fps-now {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+#fps .value {
+  font-size: min(48cqmin, 36cqw);
+  margin-top: 9cqmin;
+}
+#fps.charted .tile-in {
+  gap: 7cqmin;
+  padding: 7cqmin 5cqw 4cqmin;
+}
+#fps.charted .value {
+  font-size: min(38cqmin, 36cqw);
+  margin-top: 6cqmin;
+}
+.chart {
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+  min-width: 0;
+}
+.chart svg {
+  overflow: visible;
+}
+.chart svg text {
+  font: 500 14px Outfit, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+@container (min-aspect-ratio: 1.6) {
+  #fps.charted .tile-in {
+    flex-direction: row;
+    padding: 9cqmin 4cqw 6cqmin 5cqw;
+    gap: 5cqw;
+  }
+  #fps.charted .value {
+    font-size: min(54cqmin, 19cqw);
+    min-width: 1.8em;
+    text-align: center;
+  }
+}
+.note {
+  font-size: max(13px, 4.4cqmin);
+  color: var(--dim);
+  font-weight: 500;
+  margin-top: 6cqmin;
+  text-align: center;
+  line-height: 1.35;
+}
+
+/* buttons */
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  min-width: 0;
+  font-weight: 600;
+  font-size: clamp(15px, 2.5vmin, 21px);
+}
+.key {
+  background: var(--key);
+}
+button:active {
+  background: var(--key-down);
+}
+button:focus-visible {
+  outline: 3px solid var(--foreground);
+  outline-offset: -7px;
+}
+#ctl {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: 1.7fr 1fr 1fr;
+  min-height: 0;
+}
+#mic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+#mic svg {
+  height: 1.5em;
+  flex: none;
+}
+#mic.off {
+  background: var(--off);
+  color: #fff;
+}
+#vol {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr;
+}
+#vol svg {
+  height: clamp(21px, 3.4vmin, 28px);
+  margin: auto;
+}
+#lv {
+  line-height: 1.15;
+}
+#lv b {
+  display: block;
+  font-size: clamp(30px, 4.6vmin, 40px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+#lv small {
+  font-size: max(13px, 0.72em);
+  color: var(--dim);
+  font-weight: 500;
+}
+#lv.off b,
+#lv.off small {
+  color: var(--off-text);
+}
+/* Each key has the shape of a Steam cover, 460 by 215, and is filled by it. */
+#apps {
+  --app: calc(clamp(56px, 14vh, 116px) * 460 / 215);
+  display: flex;
+  gap: var(--gap);
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-height: 0;
+}
+#apps::-webkit-scrollbar {
+  display: none;
+}
+/* Centred while they fit; unlike justify-content, this still lets the first one scroll into view. */
+#apps > :first-child {
+  margin-left: auto;
+}
+#apps > :last-child {
+  margin-right: auto;
+}
+#apps button {
+  flex: 0 1 var(--app);
+  min-width: min(var(--app), 150px);
+  aspect-ratio: 460 / 215;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--tint, var(--key)) 45%, var(--key));
+  /* Rounder than the other keys, still in whole pixels. */
+  --a: var(--px);
+  --b: calc(var(--px) * 2);
+  --c: calc(var(--px) * 4);
+  clip-path: polygon(
+    0 var(--c), var(--a) var(--c), var(--a) var(--b), var(--b) var(--b), var(--b) var(--a), var(--c) var(--a), var(--c) 0,
+    calc(100% - var(--c)) 0, calc(100% - var(--c)) var(--a), calc(100% - var(--b)) var(--a), calc(100% - var(--b)) var(--b), calc(100% - var(--a)) var(--b), calc(100% - var(--a)) var(--c), 100% var(--c),
+    100% calc(100% - var(--c)), calc(100% - var(--a)) calc(100% - var(--c)), calc(100% - var(--a)) calc(100% - var(--b)), calc(100% - var(--b)) calc(100% - var(--b)), calc(100% - var(--b)) calc(100% - var(--a)), calc(100% - var(--c)) calc(100% - var(--a)), calc(100% - var(--c)) 100%,
+    var(--c) 100%, var(--c) calc(100% - var(--a)), var(--b) calc(100% - var(--a)), var(--b) calc(100% - var(--b)), var(--a) calc(100% - var(--b)), var(--a) calc(100% - var(--c)), 0 calc(100% - var(--c))
+  );
+}
+#apps img {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+#apps img.ico {
+  width: 80%;
+  height: 74%;
+  object-fit: contain;
+}
+#apps img.tiny {
+  image-rendering: pixelated;
+}
+#apps button:active img {
+  opacity: 0.55;
+}
+#apps span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding: 0 10px;
+  line-height: 1.15;
+  font-size: clamp(14px, 2.2vmin, 18px);
+}
+#apps p {
+  align-self: center;
+  padding: 24px 0;
+  text-align: center;
+  color: var(--dim);
+  font-size: clamp(14px, 2.2vmin, 18px);
+}
+
+@media (orientation: portrait) {
+  #p {
+    grid-template: minmax(0, 1fr) clamp(64px, 9vh, 104px) auto / minmax(0, 1fr);
+  }
+  #read {
+    grid-template: 1.25fr 1fr 1fr / 1fr 1fr;
+  }
+  #fps {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+  #ctl {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  /* Three to a row. */
+  #apps {
+    --app: calc((100% - var(--gap) * 2) / 3);
+    flex-wrap: wrap;
+    justify-content: center;
+    overflow: hidden auto;
+    max-height: 30vh;
+  }
+  #apps > :is(:first-child, :last-child) {
+    margin-inline: 0;
+  }
+  #apps button {
+    flex: 0 0 var(--app);
+    min-width: 0;
+  }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  /* Phones: two to a row, until there are too many. */
+  #apps:not(:has(> :nth-child(5))) {
+    --app: calc((100% - var(--gap)) / 2);
+  }
+}
+
+@media (max-height: 500px) {
+  #lv b {
+    font-size: 26px;
+  }
+}
+
+#msg {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  background: var(--foreground);
+  color: var(--background);
+  padding: 13px 20px;
+  font-size: 17px;
+  font-weight: 600;
+  width: max-content;
+  max-width: 88vw;
+}
+#msg:empty {
+  display: none;
+}

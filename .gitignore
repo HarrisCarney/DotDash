@@ -3,3 +3,4 @@ app/config.json
 app/config.json.broken
 
 node_modules/
+web/dist/
