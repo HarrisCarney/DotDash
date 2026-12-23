@@ -4,9 +4,13 @@ use std::thread;
 
 use windows::core::{HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Networking::NetworkListManager::{
+    INetworkListManager, NetworkListManager, NLM_CONNECTIVITY_IPV4_INTERNET, NLM_ENUM_NETWORK_CONNECTED,
+    NLM_NETWORK_CATEGORY_PUBLIC,
+};
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::System::Com::{
-    CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
 };
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
@@ -136,4 +140,26 @@ pub fn message_box(text: &str) {
             MB_OK | MB_ICONERROR | MB_SETFOREGROUND,
         );
     }
+}
+
+/// Whether every network that leads to the internet is marked as public in Windows. VPNs and virtual machines have
+/// networks of their own, but rarely with the internet on them. False when Windows does not say.
+pub fn public_network() -> bool {
+    let ask = || unsafe {
+        let manager: INetworkListManager = CoCreateInstance(&NetworkListManager, None, CLSCTX_ALL).ok()?;
+        let list = manager.GetNetworks(NLM_ENUM_NETWORK_CONNECTED).ok()?;
+        let mut answer = None;
+        loop {
+            let (mut one, mut got) = ([None], 0);
+            if list.Next(&mut one, Some(&mut got)).is_err() || got == 0 {
+                return answer;
+            }
+            let Some(network) = one[0].take() else { continue };
+            if network.GetConnectivity().is_ok_and(|to| to.0 & NLM_CONNECTIVITY_IPV4_INTERNET.0 != 0) {
+                let public = network.GetCategory().is_ok_and(|category| category == NLM_NETWORK_CATEGORY_PUBLIC);
+                answer = Some(answer.unwrap_or(true) && public);
+            }
+        }
+    };
+    in_shell(ask).flatten().unwrap_or(false)
 }

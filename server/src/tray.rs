@@ -1,5 +1,5 @@
 //! The icon by the clock.
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::OnceLock;
 
 use windows::core::{w, Result, HSTRING, PCWSTR};
@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetCursorPos, GetMessageW, KillTimer, LoadImageW, PostMessageW, PostQuitMessage, RegisterClassW,
     RegisterWindowMessageW, SetForegroundWindow, SetMenuDefaultItem, SetTimer, TrackPopupMenu, TranslateMessage, HICON,
     IMAGE_ICON, LR_DEFAULTCOLOR, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, SM_CXSMICON, TPM_NONOTIFY,
-    TPM_RETURNCMD, TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WM_APP, WM_CONTEXTMENU, WM_DESTROY, WM_DPICHANGED,
+    TPM_RETURNCMD, TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DPICHANGED,
     WM_LBUTTONDBLCLK, WM_NULL, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
 };
 
@@ -34,6 +34,16 @@ const QUIT: usize = 3;
 static NEW_TASKBAR: AtomicU32 = AtomicU32::new(0);
 /// The address without "http://".
 static ADDRESS: OnceLock<String> = OnceLock::new();
+/// The hidden window behind the icon, or 0.
+static WINDOW: AtomicIsize = AtomicIsize::new(0);
+
+/// The same as choosing Quit, from any thread. `run` returns once the icon is gone.
+pub fn close() {
+    let window = HWND(WINDOW.load(Ordering::Relaxed) as _);
+    if !window.is_invalid() {
+        let _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+    }
+}
 
 /// Shows the icon and keeps the program running until Quit is chosen.
 pub fn run() -> Result<()> {
@@ -63,6 +73,7 @@ pub fn run() -> Result<()> {
             Some(program),
             None,
         )?;
+        WINDOW.store(window.0 as isize, Ordering::Relaxed);
         add(window);
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {

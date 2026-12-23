@@ -228,6 +228,21 @@ fn permission() -> install::Permission {
     }
 }
 
+/// Whether Windows treats the network with the internet on it as a public place. The firewall rule covers private ones
+/// only, so that nobody in a café gets to see the dashboard. Kept for a moment, like `permission`.
+fn public_network() -> bool {
+    static KNOWN: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut known = KNOWN.lock().unwrap_or_else(|broken| broken.into_inner());
+    match *known {
+        Some((when, answer)) if when.elapsed() < Duration::from_secs(3) => answer,
+        _ => {
+            let answer = win::public_network();
+            *known = Some((Instant::now(), answer));
+            answer
+        }
+    }
+}
+
 fn icon(query: &str) -> Reply {
     let index = query.split('&').find_map(|part| part.strip_prefix("i=")).and_then(|i| i.parse::<usize>().ok());
     let target = index.and_then(|i| config::get().apps.get(i).map(|app| app.target.clone()));
@@ -327,6 +342,7 @@ fn setup() -> Value {
             "address": format!("http://{}:{}/#{}", name::lan_address(), config.port, config.key),
         },
         "connected": connected(),
+        "publicNetwork": public_network(),
         "apps": config.apps,
         "fps": setup_fps(&now, permission()),
         "fpsSource": now.fps_source.map(|source| match source {

@@ -52,7 +52,7 @@ The app's picture: Steam's wide cover (JPEG) or the program's icon (PNG), or 404
   "connected": true,
   "apps": [{ "name": "Spotify", "target": "C:\\...\\Spotify.lnk" }],
   "fps": "permission", "fpsSource": null, "game": null,
-  "cpuTemp": null, "cpuTempDriver": "off", "gpu": "NVIDIA GeForce RTX 5070", "mic": true,
+  "publicNetwork": false, "cpuTemp": null, "cpuTempDriver": "off", "gpu": "NVIDIA GeForce RTX 5070", "mic": true,
   "chat": { "exe": "Discord.exe", "name": "Discord", "running": true },
   "startup": true,
   "updates": { "automatic": true, "state": "current", "available": null, "checked": 3600 }
@@ -61,6 +61,7 @@ The app's picture: Steam's wide cover (JPEG) or the program's icon (PNG), or 404
 
 - `pair.named` is null when the name cannot be answered. `connected`: a dashboard asked for its state in the last 10 seconds.
 - `fps`: as `fpsState`. `fpsSource`: `windows`, `rivatuner` or null. `cpuTemp`: `afterburner`, `dotdash` or null.
+- `publicNetwork`: Windows treats the network with the internet on it as public. The firewall rule covers private networks only, so devices cannot get in until the user changes that in Windows' settings.
 - `cpuTempDriver`: Dotdash's own CPU temperature, which installs the PawnIO driver. `unsupported`, `off`, `on` or `failed` (turned on, but no reading).
 - `updates.state`: `unavailable` (a build without a release address), `current`, `checking`, `downloading`, `ready` (waits for the game to end) or `failed`. `checked`: seconds ago, or null.
 

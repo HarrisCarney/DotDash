@@ -344,6 +344,11 @@ input[aria-invalid] {
 #connect .hint {
   margin-bottom: 14px;
 }
+#connect .hint > div {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
 .code {
   display: grid;
   place-items: center;

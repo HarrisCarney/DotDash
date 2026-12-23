@@ -65,15 +65,17 @@ fn run(first_run: bool) -> Result<(), String> {
     let _ = api::DOORS.set(api::Doors { port, plain: plain_door.is_some() });
     audio::start().map_err(|e| e.message())?;
     readings::start(api::watching);
-    install::update::start(|| config::get().updates, api::busy);
     web::serve(main_door);
     if let Some(door) = plain_door {
         web::serve(door);
     }
     name::start();
     if first_run {
-        open_setup()?;
+        let _ = open_setup(); // the icon by the clock opens it too
     }
+    install::on_close(tray::close);
+    // Last: after an update, this tells the previous version that the new one works.
+    install::update::start(|| config::get().updates, api::busy);
     tray::run().map_err(|e| e.message())
 }
 

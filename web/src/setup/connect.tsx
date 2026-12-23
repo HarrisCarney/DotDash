@@ -45,7 +45,7 @@ const Link = ({ connected }: { connected: boolean }) => (
   </div>
 );
 
-export const Connect = ({ pair, connected, blocked }: Pick<Setup, "pair" | "connected"> & { blocked: boolean }) => {
+export const Connect = ({ pair, connected, publicNetwork, blocked }: Pick<Setup, "pair" | "connected" | "publicNetwork"> & { blocked: boolean }) => {
   const [numbers, setNumbers] = useState(false);
   const [copied, setCopied] = useState("");
   const byName = pair.named !== null && !numbers;
@@ -69,6 +69,18 @@ export const Connect = ({ pair, connected, blocked }: Pick<Setup, "pair" | "conn
           <Icon name="alert" className="warn" />
           <span>Do “Finish setup” first. Until then, Windows may not let your device in.</span>
         </p>
+      )}
+      {!blocked && !connected && publicNetwork && (
+        <div className="hint" role="status">
+          <Icon name="alert" className="warn" />
+          <div>
+            <p>
+              Windows treats this network as a public place, so it keeps your device out. If this is your home, open Settings, choose <b>Properties</b> at the top,
+              then <b>Private network</b>.
+            </p>
+            <Button onClick={() => location.assign("ms-settings:network-status")}>Open Settings</Button>
+          </div>
+        </div>
       )}
       <div className="pair">
         <Code text={address} />

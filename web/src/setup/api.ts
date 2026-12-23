@@ -7,6 +7,8 @@ export type Setup = {
   version: string;
   pair: { named: string | null; address: string };
   connected: boolean;
+  /** Windows treats this network as a public place, so its firewall keeps devices out. */
+  publicNetwork: boolean;
   apps: AppItem[];
   fps: FpsState;
   fpsSource: "windows" | "rivatuner" | null;

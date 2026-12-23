@@ -47,7 +47,7 @@ export const Page = () => {
       {problem && <Trouble problem={problem} />}
       {setup && (
         <main inert={problem !== null}>
-          <Connect pair={setup.pair} connected={setup.connected} blocked={setup.fps === "permission"} />
+          <Connect pair={setup.pair} connected={setup.connected} publicNetwork={setup.publicNetwork} blocked={setup.fps === "permission"} />
           <div className="column">
             {(setup.fps === "permission" || setup.fps === "signout") && <Finish step={setup.fps} askWindows={askWindows} />}
             <Apps apps={setup.apps} settled={settled} finder={found} change={change} />

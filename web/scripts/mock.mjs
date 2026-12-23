@@ -23,6 +23,7 @@ const setup = {
   version: "0.1.0",
   pair: { named: "http://panel.local/#example-key-0123456789abcdef", address: "http://192.168.1.20:8765/#example-key-0123456789abcdef" },
   connected: false,
+  publicNetwork: false,
   apps: ["Notepad", "Paint", "Browser"].map((name) => ({ name, target: `C:\\Apps\\${name}.lnk` })),
   cpuTempDriver: "off",
   gpu: "NVIDIA GeForce RTX 5070",
