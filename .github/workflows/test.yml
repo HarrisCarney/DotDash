@@ -1,0 +1,46 @@
+name: Build and test
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Puts Microsoft's C library in the exe, so nobody has to install it.
+  RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # First, because the pages are built into the exe.
+      - name: Build the web pages
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Test
+        working-directory: server
+        run: cargo test --workspace --locked
+      # Real programs that install, update and remove themselves. Only here: on a PC somebody uses, Microsoft Defender
+      # stops them (see docs/releasing.md).
+      - name: Test installing and updating with real programs
+        working-directory: server
+        run: cargo test -p install --features testing --test whole --locked
+      - name: Build the exe
+        working-directory: server
+        run: cargo build --release --locked

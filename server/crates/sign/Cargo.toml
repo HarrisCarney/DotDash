@@ -1,0 +1,9 @@
+[package]
+name = "sign"
+version = "0.1.0"
+edition = "2021"
+description = "Makes the release key and signs releases. Also the check that Dotdash itself uses."
+
+[dependencies]
+ed25519-dalek = { version = "3", default-features = false }
+getrandom = "0.4"
