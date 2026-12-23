@@ -1,5 +1,6 @@
 // The built pages with made-up readings, for looking at them without the server: `node scripts/mock.mjs [port] [mode]`.
-// Modes: game, hot, menu (over 1000 FPS), nochat, loading (a game without FPS), noperm, idle, noab (no CPU temperature), signout. Switch with /mode/<name>.
+// Modes: game, hot, menu (over 1000 FPS), nochat, loading (a game without FPS), noperm, signout, idle, noab (no CPU temperature),
+// long (long names, just started). Join them with a comma: idle,noab. Switch with /mode/<name>, or open a page with ?mode=<name> to have several at once.
 // For the setup page: POST /test/set merges fields into its reply ({ "refuse": "words" } makes the permission question fail, { "status": 500 } everything), /test/sent lists what the page has sent.
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
@@ -23,6 +24,7 @@ const setup = {
   pair: { named: "http://panel.local/#example-key-0123456789abcdef", address: "http://192.168.1.20:8765/#example-key-0123456789abcdef" },
   connected: false,
   apps: ["Notepad", "Paint", "Browser"].map((name) => ({ name, target: `C:\\Apps\\${name}.lnk` })),
+  cpuTempDriver: "off",
   gpu: "NVIDIA GeForce RTX 5070",
   mic: true,
   chat: { exe: "Discord.exe", name: "Discord", running: true },
@@ -33,28 +35,33 @@ let allowed = false;
 let forced = {};
 const sent = [];
 
-const state = () => {
+const state = (mode) => {
   polls++;
-  const hot = mode === "hot";
-  const playing = mode !== "idle";
-  const frames = playing && mode !== "loading" && mode !== "noperm";
-  const fps = mode === "menu" ? 1240 + (polls % 9) : 138 + Math.round(12 * Math.sin(polls / 3));
+  const is = (name) => mode.split(",").includes(name);
+  const hot = is("hot");
+  const playing = !is("idle");
+  const frames = playing && !is("loading") && !is("noperm");
+  const fps = is("menu") ? 1240 + (polls % 9) : 138 + Math.round(12 * Math.sin(polls / 3));
+  const game = is("long") ? "The Witcher 3: Wild Hunt - Complete Edition (DirectX 12)" : "Cyberpunk 2077";
+  const chat = is("long") ? "TeamSpeak 3 Client" : "Discord";
+  const seconds = (is("long") ? 5 : 5040) + Math.round((Date.now() - started) / 1000);
   return {
     fps: frames ? fps : null, low: frames ? Math.round(fps * 0.7) : null, ms: frames ? 1000 / fps : null,
-    fpsState: mode === "noperm" ? "permission" : frames ? "ok" : "nogame",
-    game: playing ? { name: "Cyberpunk 2077", seconds: 5040 + Math.round((Date.now() - started) / 1000) } : null,
-    cpu: hot ? 100 : 37, cpuT: mode === "noab" ? null : hot ? 104 : 62, gpu: hot ? 99 : 81, gpuT: hot ? 94 : 58,
+    fpsState: is("noperm") ? "permission" : frames ? "ok" : "nogame",
+    game: playing ? { name: game, seconds } : null,
+    cpu: hot ? 100 : 37, cpuT: is("noab") ? null : hot ? 104 : 62, gpu: hot ? 99 : 81, gpuT: hot ? 94 : 58,
     ram: 14.2, ramMax: 32, vram: 6.1, vramMax: 12, watts: 180,
     micOff: hot || sound.micOff, mute: hot || sound.mute, vol: hot ? 100 : vol.all,
-    mix: { game: playing ? { name: "Cyberpunk 2077", vol: vol.game } : null, chat: mode === "nochat" ? null : { name: "Discord", vol: vol.chat } },
+    mix: { game: playing ? { name: game, vol: vol.game } : null, chat: is("nochat") ? null : { name: chat, vol: vol.chat } },
     apps: setup.apps.map((app) => app.name),
   };
 };
-const setupState = () => {
-  const ok = mode !== "noperm" || allowed;
-  const now = state();
-  const fps = mode === "signout" || (mode === "noperm" && allowed) ? "signout" : ok ? now.fpsState : "permission";
-  return { ...setup, fps, fpsSource: ok && now.fps ? "windows" : null, game: now.game?.name ?? null, cpuTemp: now.cpuT ? "afterburner" : null, ...forced };
+const setupState = (mode) => {
+  const has = (name) => mode.split(",").includes(name);
+  const ok = !has("noperm") || allowed;
+  const now = state(mode);
+  const fps = has("signout") || (has("noperm") && allowed) ? "signout" : ok ? now.fpsState : "permission";
+  return { ...setup, fps, fpsSource: ok && now.fps ? "windows" : null, game: now.game?.name ?? null, cpuTemp: now.cpuT ? "afterburner" : setup.cpuTempDriver === "on" ? "dotdash" : null, ...forced };
 };
 const act = ({ a, v }) => {
   if (a === "mic") sound.micOff = !sound.micOff;
@@ -64,7 +71,7 @@ const act = ({ a, v }) => {
   if (a === "gamevol") vol.game = v;
   if (a === "chatvol") vol.chat = v;
 };
-const change = (what, body) => {
+const change = (what, body, mode) => {
   if (what === "apps") setup.apps = body;
   if (what === "chat") setup.chat = { ...setup.chat, exe: body.exe, name: body.exe.replace(/\.exe$/i, "") };
   if (what === "startup") setup.startup = body.on;
@@ -73,8 +80,12 @@ const change = (what, body) => {
     if (forced.refuse) return { error: forced.refuse };
     allowed = true;
   }
+  if (what === "cputemp") {
+    if (forced.refuse) return { error: forced.refuse };
+    setup.cpuTempDriver = body.on ? "on" : "off";
+  }
   if (what === "update-now") setup.updates = { ...setup.updates, state: "current", checked: 0 };
-  return setupState();
+  return setupState(mode);
 };
 
 http
@@ -84,13 +95,16 @@ http
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify(value));
     };
+    // Pages opened with ?mode= say so in the Referer of what they ask for.
+    const own = new URL(request.headers.referer ?? "http://x").searchParams.get("mode") ?? mode;
     let body = "";
     for await (const part of request) body += part;
     if (path.startsWith("/mode/")) return json((mode = path.slice(6)));
-    if (path === "/api/state") return json(state());
-    if (path === "/api/do") return act(JSON.parse(body)), json(state());
+    if ((path === "/api/state" || path === "/api/do") && !request.headers["x-key"]) return response.writeHead(401).end();
+    if (path === "/api/state") return json(state(own));
+    if (path === "/api/do") return act(JSON.parse(body)), json(state(own));
     if (path.startsWith("/api/setup") && forced.status) return (response.statusCode = forced.status), response.end("No");
-    if (path === "/api/setup") return json(setupState());
+    if (path === "/api/setup") return json(setupState(own));
     if (path === "/api/setup/found")
       return setTimeout(() => json({
         apps: ["Blender", "Cyberpunk 2077", "Firefox", "Notepad", "Paint", "Spotify", "Steam", "Valheim"].map((name) => ({ name, target: `C:\\Found\\${name}.lnk` })),
@@ -102,8 +116,8 @@ http
       const what = path.slice(11);
       const value = JSON.parse(body || "{}");
       sent.push([what, value]);
-      const reply = change(what, value);
-      return setTimeout(() => json(reply), what === "permission" ? 1500 : 0);
+      const reply = change(what, value, own);
+      return setTimeout(() => json(reply), what === "permission" || what === "cputemp" ? 1500 : 0);
     }
     const file = files[path];
     if (!file || !existsSync(new URL(file[0], assets))) return (response.statusCode = 404), response.end("Not found");

@@ -2,7 +2,7 @@
 
 The contract between `server/` and `web/`. Change it here first.
 
-Every `/api/` call needs the header `X-Key`. `/api/setup*` also only answers this PC (loopback). Replies are JSON and never cached. Any reading can be `null`. A failed action replies `{ "error": "words for the user" }` with status 200.
+Every `/api/` call needs the header `X-Key`. A missing or wrong key gets status 401. `/api/setup*` also only answers this PC (loopback). Replies are JSON and never cached. Any reading can be `null`. A failed action replies `{ "error": "words for the user" }` with status 200.
 
 ## Pages
 

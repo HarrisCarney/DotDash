@@ -1,17 +1,44 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { KeyError, readState, sendAction } from "./api";
 import type { Action, PanelState } from "./api";
+import { steady } from "./steady";
 
 /** Seconds of FPS kept for the chart. */
 export const HISTORY = 60;
-/** A gap this long means the game has closed. Shorter ones, such as loading screens, are skipped. */
-const GAME_OVER = 5;
+
+/** What is on screen. Readings come and go; this only changes when they mean it. */
+export type Layout = {
+  /** A game is running: FPS instead of the clock. */
+  playing: boolean;
+  gameVolume: boolean;
+  chatVolume: boolean;
+  /** Something on the PC reports the processor's temperature. */
+  cpuTemp: boolean;
+};
+
+export type View = { state: PanelState; layout: Layout; history: readonly number[] };
+
+/** Fades from one layout to the next, where the browser can. */
+const fade = (change: () => void) => {
+  if (!document.startViewTransition || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) change();
+  else document.startViewTransition(() => flushSync(change));
+};
+
+/** `next`, with what the layout still shows filled in from before if this one reading missed it. */
+const fill = (next: PanelState, before: PanelState | undefined, layout: Layout): PanelState => ({
+  ...next,
+  game: next.game ?? (layout.playing ? (before?.game ?? null) : null),
+  mix: {
+    game: next.mix.game ?? (layout.gameVolume ? (before?.mix.game ?? null) : null),
+    chat: next.mix.chat ?? (layout.chatVolume ? (before?.mix.chat ?? null) : null),
+  },
+});
 
 /** Polls the PC once a second and sends button presses to it, in order. */
 export const usePanel = () => {
-  const [state, setState] = useState<PanelState | null>(null);
-  const [history, setHistory] = useState<readonly number[]>([]);
+  const [view, setView] = useState<View | null>(null);
   const [lost, setLost] = useState(false);
   const [message, setMessage] = useState("");
   const hide = useRef(0);
@@ -27,7 +54,34 @@ export const usePanel = () => {
     let timer = 0;
     let fails = 0;
     let stopped = false;
-    let gap = 0;
+    let shown = "";
+    const playing = steady(2, 2);
+    const gameVolume = steady(2, 3);
+    const chatVolume = steady(2, 3);
+    const cpuTemp = steady(2, 6);
+
+    const show = (next: PanelState) => {
+      const isPlaying = playing(next.game !== null);
+      const layout: Layout = {
+        playing: isPlaying,
+        gameVolume: gameVolume(next.mix.game !== null) && isPlaying,
+        chatVolume: chatVolume(next.mix.chat !== null) && isPlaying,
+        cpuTemp: cpuTemp(next.cpuT !== null),
+      };
+      const change = () =>
+        setView((before) => {
+          const state = fill(next, before?.state, layout);
+          // The chart belongs to one run of one game. Loading screens have no frames and are skipped.
+          const same = state.game !== null && state.game.name === before?.state.game?.name;
+          const past = same ? before.history : [];
+          return { state, layout, history: next.fps === null || !state.game ? past : [...past, next.fps].slice(-HISTORY) };
+        });
+      const key = JSON.stringify(layout);
+      if (shown && shown !== key) fade(change);
+      else change();
+      shown = key;
+    };
+
     const tick = async () => {
       try {
         const next = await readState();
@@ -35,11 +89,7 @@ export const usePanel = () => {
         if (fails > 0) say("");
         fails = 0;
         setLost(false);
-        setState(next);
-        const { fps } = next;
-        gap = fps === null ? gap + 1 : 0;
-        if (fps !== null) setHistory((h) => [...h, fps].slice(-HISTORY));
-        else if (gap >= GAME_OVER) setHistory((h) => (h.length ? [] : h));
+        show(next);
       } catch (error) {
         if (stopped) return;
         fails++;
@@ -60,20 +110,22 @@ export const usePanel = () => {
     };
   }, [say]);
 
+  /** Sends a button press after the ones before it. Resolves when the PC has answered. */
   const act = useCallback(
-    (action: Action, index?: number) => {
+    (action: Action, detail?: { i?: number; v?: number }) => {
       queue.current = queue.current.then(async () => {
         try {
-          const next = await sendAction(action, index);
+          const next = await sendAction(action, detail);
           if ("error" in next) say(next.error);
-          else setState(next);
+          else setView((before) => before && { ...before, state: fill(next, before.state, before.layout) });
         } catch {
           say("Your PC did not respond");
         }
       });
+      return queue.current;
     },
     [say],
   );
 
-  return { state, history, lost, message, say, act };
+  return { view, lost, message, say, act };
 };
