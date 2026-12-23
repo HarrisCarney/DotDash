@@ -53,12 +53,12 @@ Updates:
 | | Game running | No game |
 | --- | --- | --- |
 | Big tile | FPS, chart, time played | Dithered clock |
-| Volume sliders | Game, and voice chat if its app is open | Hidden, gauges use the space |
+| Volume | Two sliders: game and voice chat. If one of them has no sound, the PC's volume takes its place. | One slider: the PC's volume |
 | Gauges, mic, volume, apps | Shown | Shown |
 
 A game counts after 3 seconds of drawing frames, and ends when its program closes, so loading screens and alt-tabbing do not flip the layout.
 
-The sliders are a vertical version of dithercn's `dither-slider`, which only comes horizontal. Same dithered fill, but a flat thumb: shine was rejected. The game slider changes the volume of the running game's exe, on every sound output. Chat is Discord unless another app is picked on the setup page.
+The sliders sit in the volume key and are horizontal, like dithercn's `dither-slider`: same dithered fill, but a flat thumb, because shine was rejected. (A column of vertical ones was tried first; the user preferred this.) The game slider changes the volume of the running game's exe, on every sound output. Chat is Discord unless another app is picked on the setup page.
 
 ## Setup page
 

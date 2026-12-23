@@ -37,7 +37,7 @@ Polled once a second. `panel=1` marks a dashboard as watching; costly readings o
 
 - `mic mute volup voldown play prev next`
 - `launch` with `i`
-- `gamevol`, `chatvol` with `v` 0 to 100
+- `vol`, `gamevol`, `chatvol` with `v` 0 to 100: the PC's volume, the running game's, the chat app's. `vol` above 0 also unmutes.
 
 ## GET /api/icon?i=n
 
