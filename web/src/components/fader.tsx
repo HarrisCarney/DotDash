@@ -1,21 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 
-import { cssColor, getThresholdMap } from "@/lib/dither";
-import type { DitherColor } from "@/lib/dither";
+import { getThresholdMap } from "@/lib/dither";
 
 import { useSize } from "../use-size";
 
 /*
- * dithercn's Dither Slider, standing up. The fill is the same Bayer ramp, worked out cell by cell: solid at the thumb
- * and sparser below it. The thumb is flat. Dragging starts from wherever the finger lands and never jumps; a tap moves
- * the thumb to it.
+ * dithercn's Dither Slider for a thumb. The fill is the same Bayer ramp, worked out cell by cell: solid at the thumb and
+ * sparser away from it. The thumb is flat. Dragging starts from wherever the finger lands and never jumps; a tap moves the
+ * thumb to it.
  */
 
 const CELL = 3;
-/** In cells. The narrow one is for phones. */
-const SIZES = { wide: { track: 10, width: 16 }, narrow: { track: 8, width: 12 } };
-const THUMB = 6;
+/** In cells, biggest first. The first one that leaves room above and below is used. */
+const SIZES = [
+  { track: 10, tall: 16, wide: 6 },
+  { track: 8, tall: 12, wide: 6 },
+  { track: 5, tall: 8, wide: 5 },
+];
 const RAMP = { solid: 2, length: 44, floor: 3 / 16 };
 /** Pixels a finger may wander and still be a tap. */
 const SLOP = 4;
@@ -24,18 +26,18 @@ const SETTLE = 2500;
 
 const clamp = (value: number) => Math.min(100, Math.max(0, Math.round(value)));
 
-/** The inked cells below the thumb, as one path in cell units. `top` is the first row under it. */
-const rampPath = (track: number, rows: number, top: number) => {
+/** The inked cells left of the thumb, as one path in cell units. `end` is the first column that is not filled. */
+const rampPath = (rows: number, end: number) => {
   const { size, thresholds } = getThresholdMap("bayer4");
+  const level = (away: number) =>
+    away < RAMP.solid ? 1 : Math.max(RAMP.floor, 1 - ((away - RAMP.solid + 0.5) / RAMP.length) * (1 - RAMP.floor));
   let path = "";
-  for (let y = Math.max(0, top); y < rows; y++) {
-    const away = y - top;
-    const level = away < RAMP.solid ? 1 : Math.max(RAMP.floor, 1 - ((away - RAMP.solid + 0.5) / RAMP.length) * (1 - RAMP.floor));
-    // One cell off each corner at the foot of the track.
-    const inset = y === rows - 1 ? 1 : 0;
+  for (let y = 0; y < rows; y++) {
+    // One cell off each corner at the start of the track.
+    const from = y === 0 || y === rows - 1 ? 1 : 0;
     let open = -1;
-    for (let x = inset; x <= track - inset; x++) {
-      const on = x < track - inset && level > thresholds[(y % size) * size + (x % size)];
+    for (let x = from; x <= end; x++) {
+      const on = x < end && level(end - 1 - x) > thresholds[(y % size) * size + (x % size)];
       if (on && open < 0) open = x;
       else if (!on && open >= 0) {
         path += `M${open} ${y}h${x - open}v1h${open - x}z`;
@@ -53,29 +55,32 @@ const notched = (x: number, y: number, width: number, height: number) =>
 export type FaderProps = {
   /** Said by screen readers. */
   label: string;
-  /** 0 to 100, as the PC last reported it. */
-  value: number;
-  /** Under the slider. */
-  name: string;
-  color?: DitherColor;
+  /** Beside the slider, unless something else already names it. */
+  name?: string;
+  /** 0 to 100, as the PC last reported it. Null when there is nothing to set. */
+  value: number | null;
+  /** What it sets is muted. */
+  off?: boolean;
   /** Called as the finger moves, one at a time: the next one waits for this one. */
   onChange: (value: number) => Promise<void>;
+  /** A finger landed on it, or left. */
+  onHold: (on: boolean) => void;
 };
 
-export const Fader = ({ label, value, name, color = "ink", onChange }: FaderProps) => {
+export const Fader = ({ label, name, value, off, onChange, onHold }: FaderProps) => {
   const [box, room] = useSize();
   // What the finger set. It wins over the PC's value, which is up to a second old, until the PC agrees.
   const [held, setHeld] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const wanted = useRef<number | null>(null);
   const sending = useRef(false);
-  const grip = useRef<{ id: number; y: number; from: number; moved: boolean } | null>(null);
+  const grip = useRef<{ id: number; x: number; y: number; from: number; moved: boolean; strayed: boolean } | null>(null);
 
-  const now = held ?? value;
-  const rows = room ? Math.floor(room.height / CELL) : 0;
-  const { track, width } = SIZES[room && room.width < 60 ? "narrow" : "wide"];
-  const travel = (rows - THUMB) * CELL;
-  const thumb = Math.round((rows - THUMB) * (1 - now / 100));
+  const now = held ?? value ?? 0;
+  const { track, tall, wide } = SIZES.find((size) => room && size.tall * CELL + 12 <= room.height) ?? SIZES[SIZES.length - 1];
+  const cols = room ? Math.floor(room.width / CELL) : 0;
+  const travel = (cols - wide) * CELL;
+  const thumb = Math.round((cols - wide) * (now / 100));
 
   const send = async () => {
     if (sending.current) return;
@@ -103,47 +108,50 @@ export const Fader = ({ label, value, name, color = "ink", onChange }: FaderProp
   }, [held, value, dragging]);
 
   const down = (event: PointerEvent<HTMLDivElement>) => {
-    if (grip.current || event.button !== 0) return;
+    if (grip.current || event.button !== 0 || value === null) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    grip.current = { id: event.pointerId, y: event.clientY, from: now, moved: false };
+    grip.current = { id: event.pointerId, x: event.clientX, y: event.clientY, from: now, moved: false, strayed: false };
     setDragging(true);
+    onHold(true);
   };
   const move = (event: PointerEvent<HTMLDivElement>) => {
     const held = grip.current;
     if (held?.id !== event.pointerId || travel <= 0) return;
     if (!held.moved) {
-      const by = event.clientY - held.y;
+      const by = event.clientX - held.x;
+      // Up or down is not a tap, and not a drag either.
+      if (Math.abs(event.clientY - held.y) > SLOP * 3) held.strayed = true;
       if (Math.abs(by) < SLOP) return;
       held.moved = true;
-      held.y += Math.sign(by) * SLOP;
+      held.x += Math.sign(by) * SLOP;
     }
-    set(clamp(held.from + ((held.y - event.clientY) / travel) * 100));
+    set(clamp(held.from + ((event.clientX - held.x) / travel) * 100));
   };
   const up = (event: PointerEvent<HTMLDivElement>) => {
     const held = grip.current;
     if (held?.id !== event.pointerId) return;
-    if (!held.moved && event.type === "pointerup" && travel > 0) {
+    if (!held.moved && !held.strayed && event.type === "pointerup" && travel > 0) {
       const box = event.currentTarget.querySelector("svg")!.getBoundingClientRect();
-      set(clamp(100 - ((event.clientY - box.top - (THUMB * CELL) / 2) / travel) * 100));
+      set(clamp(((event.clientX - box.left - (wide * CELL) / 2) / travel) * 100));
     }
     grip.current = null;
     setDragging(false);
+    onHold(false);
   };
   const press = (event: KeyboardEvent) => {
     const step = { ArrowUp: 2, ArrowRight: 2, ArrowDown: -2, ArrowLeft: -2, PageUp: 10, PageDown: -10, Home: -100, End: 100 }[event.key];
-    if (!step) return;
+    if (!step || value === null) return;
     event.preventDefault();
     set(clamp(now + step));
   };
 
-  const ink = cssColor(color);
   return (
     <div
-      className={dragging ? "fader held" : "fader"}
+      className={`fader${name ? "" : " alone"}${off ? " off" : ""}${dragging ? " held" : ""}`}
       role="slider"
       tabIndex={0}
       aria-label={label}
-      aria-orientation="vertical"
+      aria-disabled={value === null || undefined}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={now}
@@ -151,28 +159,27 @@ export const Fader = ({ label, value, name, color = "ink", onChange }: FaderProp
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={up}
+      onLostPointerCapture={up}
       onKeyDown={press}
     >
-      <b aria-hidden="true">{now}</b>
+      {name && <span aria-hidden="true">{name}</span>}
       <div className="fader-track" ref={box}>
-        {rows > THUMB && (
-          <svg
-            aria-hidden="true"
-            width={width * CELL}
-            height={rows * CELL}
-            viewBox={`0 0 ${width} ${rows}`}
-            shapeRendering="crispEdges"
-          >
-            <g transform={`translate(${(width - track) / 2} 0)`}>
-              <path d={notched(0, 0, track, rows)} style={{ fill: `color-mix(in oklab, ${ink} 14%, transparent)` }} />
-              <path d={rampPath(track, rows, thumb + THUMB + 1)} style={{ fill: ink }} />
+        {cols > wide && (
+          <svg aria-hidden="true" width={cols * CELL} height={tall * CELL} viewBox={`0 0 ${cols} ${tall}`} shapeRendering="crispEdges">
+            <g transform={`translate(0 ${Math.floor((tall - track) / 2)})`}>
+              <path d={notched(0, 0, cols, track)} className="fader-rail" />
+              {value !== null && <path d={rampPath(track, thumb - 1)} className="fader-ramp" />}
             </g>
-            <path d={notched(0, thumb - 1, width, THUMB + 2)} className="fader-gap" />
-            <path d={notched(0, thumb, width, THUMB)} style={{ fill: ink }} />
+            {value !== null && (
+              <>
+                <path d={notched(thumb - 1, 0, wide + 2, tall)} className="fader-gap" />
+                <path d={notched(thumb, 0, wide, tall)} />
+              </>
+            )}
           </svg>
         )}
       </div>
-      <span aria-hidden="true">{name}</span>
+      <b aria-hidden="true">{value === null ? "–" : now}</b>
     </div>
   );
 };

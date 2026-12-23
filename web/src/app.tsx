@@ -1,7 +1,6 @@
 import { Clock } from "./components/clock";
 import { Apps, Sound } from "./components/controls";
 import { Fps } from "./components/fps";
-import { Mixer } from "./components/mixer";
 import { Stat } from "./components/stat";
 import { usePanel } from "./use-panel";
 
@@ -16,14 +15,13 @@ const heat = (value: number | null, hot: number) =>
         : { color: "--hot", alarm: true };
 
 export const App = () => {
-  const { view, lost, message, say, act } = usePanel();
+  const { view, lost, message, say, act, hold } = usePanel();
   const { state, layout, history } = view ?? {};
-  const sliders = Number(layout?.gameVolume) + Number(layout?.chatVolume);
 
   return (
     <>
       {state && layout && (
-        <main id="p" className={lost ? "lost" : undefined} data-sliders={sliders} data-gauges={layout.cpuTemp ? 4 : 3}>
+        <main id="p" className={lost ? "lost" : undefined} data-gauges={layout.cpuTemp ? 4 : 3}>
           <section id="read" aria-label="Readings">
             {layout.playing ? (
               <Fps value={state.fps} state={state.fpsState} history={history ?? []} seconds={state.game?.seconds ?? 0} />
@@ -38,22 +36,8 @@ export const App = () => {
               )}
               <Stat id="gpuT" label="GPU temp" value={state.gpuT} unit="°C" {...heat(state.gpuT, 85)} icon="heat" iconClass="gpu" />
             </div>
-            {sliders > 0 && (
-              <Mixer
-                game={layout.gameVolume ? state.mix.game : null}
-                chat={layout.chatVolume ? state.mix.chat : null}
-                onGame={(v) => act("gamevol", { v })}
-                onChat={(v) => act("chatvol", { v })}
-              />
-            )}
           </section>
-          <Sound
-            state={state}
-            onMic={() => void act("mic")}
-            onMute={() => void act("mute")}
-            onUp={() => void act("volup")}
-            onDown={() => void act("voldown")}
-          />
+          <Sound state={state} sliders={layout.sliders} act={act} onHold={hold} />
           <Apps
             apps={state.apps}
             onLaunch={(i, name) => {

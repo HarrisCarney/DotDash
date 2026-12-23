@@ -8,17 +8,23 @@ import { steady } from "./steady";
 /** Seconds of FPS kept for the chart. */
 export const HISTORY = 60;
 
+/** A volume slider, by the action it sends. */
+export type Slider = "vol" | "gamevol" | "chatvol";
+
 /** What is on screen. Readings come and go; this only changes when they mean it. */
 export type Layout = {
   /** A game is running: FPS instead of the clock. */
   playing: boolean;
-  gameVolume: boolean;
-  chatVolume: boolean;
+  /** The PC's volume. While playing, the game's and the voice chat's; the PC's stands in for one that has no sound. */
+  sliders: readonly Slider[];
   /** Something on the PC reports the processor's temperature. */
   cpuTemp: boolean;
 };
 
 export type View = { state: PanelState; layout: Layout; history: readonly number[] };
+
+const slidersFor = (playing: boolean, game: boolean, chat: boolean): Slider[] =>
+  playing && (game || chat) ? [game ? "gamevol" : "vol", chat ? "chatvol" : "vol"] : ["vol"];
 
 /** Fades from one layout to the next, where the browser can. */
 const fade = (change: () => void) => {
@@ -31,8 +37,8 @@ const fill = (next: PanelState, before: PanelState | undefined, layout: Layout):
   ...next,
   game: next.game ?? (layout.playing ? (before?.game ?? null) : null),
   mix: {
-    game: next.mix.game ?? (layout.gameVolume ? (before?.mix.game ?? null) : null),
-    chat: next.mix.chat ?? (layout.chatVolume ? (before?.mix.chat ?? null) : null),
+    game: next.mix.game ?? (layout.sliders.includes("gamevol") ? (before?.mix.game ?? null) : null),
+    chat: next.mix.chat ?? (layout.sliders.includes("chatvol") ? (before?.mix.chat ?? null) : null),
   },
 });
 
@@ -43,6 +49,7 @@ export const usePanel = () => {
   const [message, setMessage] = useState("");
   const hide = useRef(0);
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const fingers = useRef(0);
 
   const say = useCallback((text: string, stay = false) => {
     clearTimeout(hide.current);
@@ -54,7 +61,7 @@ export const usePanel = () => {
     let timer = 0;
     let fails = 0;
     let stopped = false;
-    let shown = "";
+    let shown: Layout | null = null;
     const playing = steady(2, 2);
     const gameVolume = steady(2, 3);
     const chatVolume = steady(2, 3);
@@ -62,12 +69,13 @@ export const usePanel = () => {
 
     const show = (next: PanelState) => {
       const isPlaying = playing(next.game !== null);
-      const layout: Layout = {
+      const wanted: Layout = {
         playing: isPlaying,
-        gameVolume: gameVolume(next.mix.game !== null) && isPlaying,
-        chatVolume: chatVolume(next.mix.chat !== null) && isPlaying,
+        sliders: slidersFor(isPlaying, gameVolume(next.mix.game !== null), chatVolume(next.mix.chat !== null)),
         cpuTemp: cpuTemp(next.cpuT !== null),
       };
+      // Nothing moves under a finger on a slider. The change comes with the first reading after it lets go.
+      const layout = shown && fingers.current > 0 ? shown : wanted;
       const change = () =>
         setView((before) => {
           const state = fill(next, before?.state, layout);
@@ -76,10 +84,9 @@ export const usePanel = () => {
           const past = same ? before.history : [];
           return { state, layout, history: next.fps === null || !state.game ? past : [...past, next.fps].slice(-HISTORY) };
         });
-      const key = JSON.stringify(layout);
-      if (shown && shown !== key) fade(change);
+      if (shown && JSON.stringify(shown) !== JSON.stringify(layout)) fade(change);
       else change();
-      shown = key;
+      shown = layout;
     };
 
     const tick = async () => {
@@ -127,5 +134,10 @@ export const usePanel = () => {
     [say],
   );
 
-  return { view, lost, message, say, act };
+  /** Tells the layout that a finger landed on a slider, or left. */
+  const hold = useCallback((on: boolean) => {
+    fingers.current += on ? 1 : -1;
+  }, []);
+
+  return { view, lost, message, say, act, hold };
 };
