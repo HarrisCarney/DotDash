@@ -51,7 +51,7 @@ jobs:
         run: |
           New-Item -ItemType Directory release | Out-Null
           Copy-Item server/target/release/dotdash.exe release/Dotdash.exe
-          Get-Content server/crates/install/licences.txt, server/assets/outfit-license.txt, server/crates/cputemp-service/modules/NOTICE.txt, server/crates/cputemp-service/modules/COPYING | Set-Content release/Licences.txt
+          Get-Content LICENSE, server/crates/install/licences.txt, server/crates/install/libraries.txt, server/assets/outfit-license.txt, server/crates/cputemp-service/modules/NOTICE.txt, server/crates/cputemp-service/modules/COPYING | Set-Content release/Licences.txt
       # Defender does nothing by itself on GitHub's machines, but it still scans when asked. A flagged exe is not
       # published. An exe that passes here can still be flagged on somebody's PC.
       - name: Scan the exe with Microsoft Defender

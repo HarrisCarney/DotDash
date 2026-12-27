@@ -4,17 +4,7 @@ GitHub builds, scans, signs and publishes every release. Your part is a version 
 
 ## Once
 
-1. **Hide your email address, before the first push.** On GitHub, open Settings > Emails, tick "Keep my email addresses private", and copy the address ending in `@users.noreply.github.com`. Put it in new commits and in all the old ones, after every branch is merged:
-
-   ```
-   git config user.email "<that address>"
-   git filter-branch --env-filter 'export GIT_AUTHOR_EMAIL="<that address>" GIT_COMMITTER_EMAIL="<that address>"' -- main
-   git log main --format="%ae %ce" | sort | uniq
-   ```
-
-   Run these in Git Bash. The last one must show only that address. `CLAUDE.md` and `docs/plan.md` describe your PC and will be public too, so read them first.
-
-2. **Make the key pair.** In `server/`:
+1. **Make the key pair.** In `server/`:
 
    ```
    cargo run -p sign -- new-key "<a file outside this folder>" crates/install/release-key.txt
@@ -22,9 +12,9 @@ GitHub builds, scans, signs and publishes every release. Your part is a version 
 
    The first file is the private key. Keep it secret, with a copy in your password manager. If you lose it, no installed Dotdash can be updated any more. The second file is the public key: commit it. Until it is there, Dotdash does not look for updates.
 
-3. **Create a public repository** on GitHub and push `main`. It has to be public, or your friends could not download anything. Add a licence file of your own: without one, nobody else may use the code, and SignPath (below) asks for one.
+2. **Create a public repository** on GitHub and push `main`. It has to be public, or your friends could not download anything.
 
-4. **Add the secret.** In the repository: Settings > Secrets and variables > Actions > New repository secret. Name it `DOTDASH_RELEASE_KEY` and paste the text from the private key file.
+3. **Add the secret.** In the repository: Settings > Secrets and variables > Actions > New repository secret. Name it `DOTDASH_RELEASE_KEY` and paste the text from the private key file.
 
 ## Each release
 
@@ -80,4 +70,6 @@ The certificate names SignPath Foundation as the publisher. Their signature has 
 
 Checked on 2026-12-23. These notices are in `server/crates/install/licences.txt` and `server/assets/outfit-license.txt`, and each release has them as `Licences.txt`.
 
-The other libraries (React, Radix and the rest in `web/package-lock.json` and `server/Cargo.lock`) allow this use too, nearly all under MIT. Their notices are **not** in `Licences.txt` yet and should be before the first release.
+The other libraries (React, Radix and the rest in `web/package-lock.json` and `server/Cargo.lock`) allow this use too, nearly all under MIT. Their notices are in `server/crates/install/libraries.txt`. After adding or updating a library, run `node web/scripts/licences.mjs` and commit the result.
+
+Dotdash itself is under the MIT licence, in `LICENSE`.

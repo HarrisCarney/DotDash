@@ -51,4 +51,4 @@ Open **Settings > Apps > Installed apps**, find Dotdash and choose **Uninstall**
 
 ## Licences
 
-Made with [dithercn](https://github.com/opencoredev/dithercn) (MIT), [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL Open Font License) and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT). Their notices are in `Licences.txt` beside each release.
+Dotdash is under the [MIT licence](LICENSE). Made with [dithercn](https://github.com/opencoredev/dithercn) (MIT), [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL Open Font License) and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT). Their notices, and those of the smaller libraries, are in `Licences.txt` beside each release.

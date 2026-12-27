@@ -1,6 +1,6 @@
 # Plan: Dotdash as a standalone app
 
-Status: **approved** (2026-12-23), being built on the `standalone` branch. The exact API is in `api.md`.
+Status: **approved** (2026-12-23) and built, on `main` since 2026-12-27. The exact API is in `api.md`.
 
 ## Goal
 
@@ -46,7 +46,7 @@ Updates:
 - Dotdash asks GitHub for the newest release at start and once a day. It downloads it, checks the signature against a public key inside the exe, and refuses anything that does not match.
 - It installs when no game is running, keeps the previous exe, and goes back to it if the new one does not start.
 - "Update automatically" can be turned off on the setup page. The dashboard never shows update messages.
-- Releases have to be public, or every PC would need a GitHub login. Before anything is published: replace the email address in the commits with GitHub's private one, and include the licences of Outfit, dithercn and qrcode.js.
+- Releases have to be public, or every PC would need a GitHub login. The user decided on 2026-12-27 that the email address in the commits may stay.
 
 ## What shows when
 

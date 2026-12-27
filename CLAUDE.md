@@ -1,10 +1,10 @@
 # Dotdash
 
-Called Side Panel until 2026-12-22; the folder still has that name. A PC dashboard shown in an iPad's browser over home Wi-Fi. It shows FPS, CPU use, GPU use, CPU temp and GPU temp, with mic mute, volume and app launch buttons. It replaces a Stream Deck, so there is no Stream Deck software involved.
+Called Side Panel until 2026-12-22. A PC dashboard shown in an iPad's browser over home Wi-Fi. It shows FPS, CPU use, GPU use, CPU temp and GPU temp, with mic mute, volume and app launch buttons. It replaces a Stream Deck, so there is no Stream Deck software involved.
 
 ## Two versions, for now
 
-- **New: `server/` + `web/`**, on the `standalone` branch. One `Dotdash.exe` in Rust with the pages built in, needing neither Afterburner nor RivaTuner. Plan: `docs/plan.md`. Contract between the two halves: `docs/api.md`, which is what counts when code and docs differ from memory.
+- **New: `server/` + `web/`**. One `Dotdash.exe` in Rust with the pages built in, needing neither Afterburner nor RivaTuner. Plan: `docs/plan.md`. Contract between the two halves: `docs/api.md`, which is what counts when code and docs differ from memory.
 - **Old: `app/`**, C# compiled by Windows PowerShell. The user still runs this one. Leave it alone until they confirm the new one on the iPad, then remove it together with this section, "The old version" and `Start Dotdash.bat`.
 
 Both use ports 8765 and 80, so they can't run together. Never stop the user's copy for a test.
@@ -44,6 +44,7 @@ The firewall rule covers private networks only, on purpose. Windows marks most n
 - `src/components/dithercn/`, `src/lib/dither/`: as installed. `gauge.tsx` has one addition, the `center` prop, so check it survives an update. The skill is in `.claude/skills/dithercn`.
 - `src/components/pixel-icon.tsx`: icons as rows of `#`
 - `src/app-picture.ts`: pictures for the app keys. Steam's wide cover (460 by 215, the shape of the keys) fills the key; a program's icon is trimmed and sits on its own main colour.
+- `scripts/licences.mjs`: collects the licence notices of the libraries. Run it after changing any.
 - `scripts/icon.mjs`: draws the icon, a dithered gauge above a dot and a dash, each size on its own grid.
 - All text is Outfit.
 
@@ -83,7 +84,7 @@ The iPad loads the page over plain `http://`, so browser features that need a se
 
 ## Decided by the user (2026-12-23)
 
-- The standalone version, as in `docs/plan.md`. The GitHub page will be public; nothing is published without the user.
+- The standalone version, as in `docs/plan.md`. The GitHub page will be public, under the MIT licence; nothing is published without the user. The email address in the commits may stay (2026-12-27).
 - One administrator prompt is fine. Nothing that could upset an anti-cheat system.
 - CPU temperature through PawnIO is an option that is off by default. Never install it for them. Say only what is known: no confirmed bans were found, one forum post claims some without evidence, and no anti-cheat company calls it safe.
 - Volume is a horizontal slider in the volume tile, two of them during a game. A column of vertical ones was tried first.

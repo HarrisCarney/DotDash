@@ -127,9 +127,11 @@ mod tests {
         if unsafe { IsUserAnAdmin() }.as_bool() {
             return;
         }
+        // It is there already on a PC where somebody turned this on.
+        let before = folder_exists();
         assert_eq!(call(&["--cputemp", "on"]), Some(Outcome::NotAdministrator));
         assert_eq!(call(&["--cputemp", "off"]), Some(Outcome::NotAdministrator));
-        assert!(!folder_exists());
+        assert_eq!(folder_exists(), before);
     }
 
     #[test]

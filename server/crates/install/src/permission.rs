@@ -370,6 +370,8 @@ mod tests {
     #[test]
     fn makes_rules_the_firewall_accepts() {
         let _com = Com::start();
+        // They are there already on a PC where Dotdash is installed.
+        let before = has_rules();
         let exe = std::env::current_exe().unwrap();
         let web = rule(RULES[0], &exe, NET_FW_IP_PROTOCOL_TCP, "8765,80").unwrap();
         unsafe {
@@ -380,7 +382,7 @@ mod tests {
         assert!(rule(RULES[1], &exe, NET_FW_IP_PROTOCOL_UDP, "5353").is_ok());
         // Reads every rule on this PC. None can be about a test program.
         assert!(blocks(&firewall().unwrap(), &exe).is_empty());
-        assert!(!has_rules());
+        assert_eq!(has_rules(), before);
     }
 
     #[test]
