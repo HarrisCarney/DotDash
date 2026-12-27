@@ -69,7 +69,6 @@ Same look as the dashboard, light and dark, made with dithercn parts. In order: 
 - `server/`: the Rust program. `src/web.rs` (server, key check, routes), `config.rs`, `audio.rs`, `apps.rs` (finding, launching, pictures), `name.rs` (panel.local), `tray.rs`, `install.rs`, `update.rs`, and `readings/` (`fps.rs`, `gpu.rs`, `cpu.rs`, `game.rs`, `shared_memory.rs`). Pages, font and icons are built into the exe.
 - `server/crates/`: `readings`, `install`, `cputemp` (the optional CPU temperature), `sign` (signing releases)
 - `web/`: the dashboard and the setup page, each built into one HTML file in `server/assets/`.
-- `app/`: today's version. Not touched until the new one is confirmed on the iPad, then removed.
 
 ### API
 
@@ -82,9 +81,7 @@ Each step ends with a commit and a check.
 1. **Backend** (three agents): readings; server, sound, apps, tray and name; install, updates and GitHub Actions. Tested on another port beside the running version.
 2. **Dashboard** (one agent): clock, time played, sliders, showing and hiding.
 3. **Setup page** (one agent).
-4. **Check-in**: the user grants the permission, signs out and in, tries a real game and the iPad. Then `app/` goes.
-
-Publishing to GitHub waits until the user sets up the repository.
+4. **Check-in**: the user grants the permission, signs out and in, tries a real game and the iPad. Then `app/` goes. Done on 2026-12-27, the day v0.1.0 was published.
 
 ## Risks
 

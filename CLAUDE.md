@@ -2,14 +2,15 @@
 
 Called Side Panel until 2026-12-22. A PC dashboard shown in an iPad's browser over home Wi-Fi. It shows FPS, CPU use, GPU use, CPU temp and GPU temp, with mic mute, volume and app launch buttons. It replaces a Stream Deck, so there is no Stream Deck software involved.
 
-## Two versions, for now
+## What it is made of
 
-- **New: `server/` + `web/`**. One `Dotdash.exe` in Rust with the pages built in, needing neither Afterburner nor RivaTuner. Plan: `docs/plan.md`. Contract between the two halves: `docs/api.md`, which is what counts when code and docs differ from memory.
-- **Old: `app/`**, C# compiled by Windows PowerShell. The user still runs this one. Leave it alone until they confirm the new one on the iPad, then remove it together with this section, "The old version" and `Start Dotdash.bat`.
+One `Dotdash.exe` in Rust (`server/`) with the pages (`web/`) built in, needing neither Afterburner nor RivaTuner. Plan: `docs/plan.md`. Contract between the two halves: `docs/api.md`, which is what counts when code and docs differ from memory.
 
-Both use ports 8765 and 80, so they can't run together. Never stop the user's copy for a test.
+Published at <https://github.com/HarrisCarney/DotDash>; v0.1.0 came out on 2026-12-27. It is mainly for one friend, so keep the project simple. How to release: `docs/releasing.md`.
 
-## Build and test the new version
+The user runs the released copy, on ports 8765 and 80. Never stop it for a test. An older C# version (`app/`) was removed on 2026-12-27; it is in the git history. Setup still imports its settings.
+
+## Build and test
 
 Pages first, because the exe contains them. In `web/`, then in `server/`:
 
@@ -48,24 +49,9 @@ The firewall rule covers private networks only, on purpose. Windows marks most n
 - `scripts/icon.mjs`: draws the icon, a dithered gauge above a dot and a dash, each size on its own grid.
 - All text is Outfit.
 
-## The old version
+## Confirmed on this PC
 
-`Start Dotdash.bat` runs `app/start.ps1` hidden, which compiles the C# files. They must stay C# 5: no `?.`, `$""`, or expression-bodied members. Changes need Quit (icon by the clock) and a fresh start.
-
-- `Deck.cs`: web server, readings, audio, app launching, icons
-- `LocalName.cs`: the panel.local name
-- `Tray.cs`: the icon by the clock, and starting with Windows. Replaces a `Side Panel.lnk` startup shortcut from before the rename.
-- `home-icon.png`, `icon.ico`: drawn by `web/scripts/icon.mjs`
-- `panel.html`, `setup.html`: older builds. `web/` no longer writes them.
-- `config.json`: port, access key and chosen apps. **Contains a secret. Never commit it, print it or share it.**
-
-It reads FPS from RivaTuner's shared memory and temperatures from Afterburner's. Its API is an older form of `docs/api.md`.
-
-## Confirmed on this PC (2026-12-22)
-
-CPU use, CPU temp, GPU use, GPU temp, volume and mic state show real values. FPS was checked with a small OpenGL test window: RivaTuner's numbers reached the dashboard.
-
-Not yet checked: FPS in a real game, mic mute and volume from the iPad itself, launching apps, and `panel.local` from the iPad (Apple's Bonjour on this PC finds it).
+The user said on 2026-12-27 that the mic and everything else work.
 
 Afterburner runs as administrator on this PC. The user has a custom RivaTuner overlay, `pill.ovl`. Alt+R was set as the overlay toggle in both Afterburner and RivaTuner's HotkeyHandler, which probably cancel each other out. Don't change either program's settings without asking.
 
@@ -75,7 +61,7 @@ Afterburner runs as administrator on this PC. The user has a custom RivaTuner ov
 - Flat. No shine, reflections or lit edges on the keys; those were rejected too.
 - Text sizes and spacing in proportion, with the number the biggest thing in each tile.
 - Inspired by the Firedies Stream Deck plugin, but without its logo, name or artwork.
-- "Ask Claude" was removed at the user's request. Its code (`Talk`, `talk1`, `talk0`) is still in `Deck.cs`, unused.
+- "Ask Claude" was removed at the user's request.
 - Main screen is an iPad. Phones should work too, in both orientations.
 - Retro look, chosen by the user: dithercn's gauge for the stats and its line chart for FPS (these replaced dithered bars and a graph behind the FPS number), with pixel icons and corners. All text is sans serif: a pixel font for the numbers was tried and the user had it removed.
 - App keys are only the picture, filling the key, with rounded pixel corners. No name beside it; the name shows only when there is no picture.
