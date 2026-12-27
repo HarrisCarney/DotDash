@@ -22,7 +22,7 @@ New, unsigned programs that update themselves are sometimes mistaken for malware
 
 1. **Run Dotdash.exe.** It installs itself for your account only and opens the setup page in your browser. From then on it lives in an icon by the clock.
 2. **Choose "Finish setup"** and approve the one administrator prompt. Then sign out of Windows and back in once, or the FPS stays empty.
-3. **Scan the QR code** with the iPad's camera. The iPad has to be on the same Wi-Fi as the PC, and Windows must treat that network as private.
+3. **Open the address from the setup page** on the iPad: type all of it, including the part after `#`, or scan the QR code with the camera. The iPad has to be on the same Wi-Fi as the PC, and Windows must treat that network as private.
 
 ## What it changes on your PC
 

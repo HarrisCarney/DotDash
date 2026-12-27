@@ -102,7 +102,7 @@ export const usePanel = () => {
         fails++;
         if (error instanceof KeyError) {
           setLost(true);
-          say("Scan the code on your PC’s setup page to connect", true);
+          say("Type the whole address from your PC’s setup page, or scan the code there", true);
         } else if (fails > 1) {
           setLost(true);
           say("Lost your PC. Is Dotdash running?", true);

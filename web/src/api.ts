@@ -24,14 +24,20 @@ export type Action = "mic" | "mute" | "vol" | "gamevol" | "chatvol" | "launch";
 /** Thrown when the PC does not accept this device's key. */
 export class KeyError extends Error {}
 
-// The key arrives in the address after "#" and is remembered on this device.
-let key = location.hash.slice(1);
-try {
-  if (key) localStorage.setItem("k", key);
-  else key = localStorage.getItem("k") ?? "";
-} catch {
-  // Private browsing can refuse storage; the key in the address still works.
-}
+let key = "";
+/** The key arrives in the address after "#" and is remembered on this device. */
+const takeKey = () => {
+  key = location.hash.slice(1) || key;
+  try {
+    if (key) localStorage.setItem("k", key);
+    else key = localStorage.getItem("k") ?? "";
+  } catch {
+    // Private browsing can refuse storage; the key in the address still works.
+  }
+};
+takeKey();
+// Typing the whole address while this page is open changes only the part after "#", and the browser doesn't load it again.
+addEventListener("hashchange", takeKey);
 
 const request = async (path: string, body?: unknown): Promise<Response> => {
   const abort = new AbortController();
