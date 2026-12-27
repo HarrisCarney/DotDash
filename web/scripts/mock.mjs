@@ -21,7 +21,7 @@ const vol = { all: 46, game: 80, chat: 60 };
 const sound = { micOff: false, mute: false };
 const setup = {
   version: "0.1.0",
-  pair: { named: "http://panel.local/#example-key-0123456789abcdef", address: "http://192.168.1.20:8765/#example-key-0123456789abcdef" },
+  pair: { named: "http://panel.local/", address: "http://192.168.1.20:8765/" },
   connected: false,
   publicNetwork: false,
   apps: ["Notepad", "Paint", "Browser"].map((name) => ({ name, target: `C:\\Apps\\${name}.lnk` })),

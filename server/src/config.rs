@@ -1,4 +1,5 @@
 //! Settings: config.json, in the same form the first version used, so a copied file keeps devices paired.
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
@@ -21,18 +22,27 @@ pub struct App {
 #[serde(default)]
 pub struct Config {
     pub port: u16,
-    /// What a device has to know to be let in. A secret.
+    /// What opens the setup page. A secret.
     pub key: String,
     pub apps: Vec<App>,
     /// The program behind the chat slider.
     pub chat: String,
     /// Install new versions without asking.
     pub updates: bool,
+    /// Networks where another PC is panel.local, and which number this one has there: 2 is panel2.local.
+    pub numbers: BTreeMap<String, u16>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { port: 8765, key: String::new(), apps: Vec::new(), chat: "Discord.exe".into(), updates: true }
+        Config {
+            port: 8765,
+            key: String::new(),
+            apps: Vec::new(),
+            chat: "Discord.exe".into(),
+            updates: true,
+            numbers: BTreeMap::new(),
+        }
     }
 }
 
@@ -88,7 +98,7 @@ fn read(file: &PathBuf) -> io::Result<Option<Config>> {
         match fs::read(file) {
             Ok(bytes) => break bytes,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-            // Backup and antivirus programs hold files for a moment. Starting afresh would unpair every device.
+            // Backup and antivirus programs hold files for a moment. Starting afresh would lose the apps.
             Err(_) if tries < 10 => {
                 tries += 1;
                 thread::sleep(Duration::from_millis(200));
@@ -164,7 +174,7 @@ mod tests {
         assert_eq!((config.port, config.key.as_str()), (8765, "0123456789abcdef0123456789abcdef"));
         assert_eq!(config.apps[0].target, "steam://rungameid/1");
         assert_eq!(config.chat, "Discord.exe");
-        assert!(config.updates);
+        assert!(config.updates && config.numbers.is_empty());
         assert_eq!(parse(br#"{"port":8765,"key":null,"apps":null}"#).unwrap(), Config::default());
         assert!(parse(b"\xEF\xBB\xBF{}").is_some());
         assert!(parse(b"{\"port\":").is_none());
@@ -178,9 +188,10 @@ mod tests {
         load(dir.clone()).unwrap();
         let first = get();
         assert_eq!(first.key.len(), 32);
-        change(|c| c.chat = "TeamSpeak.exe".into()).unwrap();
+        let numbers = BTreeMap::from([("home".to_string(), 2)]);
+        change(|c| (c.chat, c.numbers) = ("TeamSpeak.exe".into(), numbers.clone())).unwrap();
         load(dir.clone()).unwrap();
-        assert_eq!(get(), Config { chat: "TeamSpeak.exe".into(), ..first.clone() });
+        assert_eq!(get(), Config { chat: "TeamSpeak.exe".into(), numbers, ..first.clone() });
 
         fs::write(dir.join("config.json"), "{ half a fi").unwrap();
         load(dir.clone()).unwrap();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { KeyError, readState, sendAction } from "./api";
+import { readState, sendAction } from "./api";
 import type { Action, PanelState } from "./api";
 import { steady } from "./steady";
 
@@ -97,13 +97,10 @@ export const usePanel = () => {
         fails = 0;
         setLost(false);
         show(next);
-      } catch (error) {
+      } catch {
         if (stopped) return;
         fails++;
-        if (error instanceof KeyError) {
-          setLost(true);
-          say("Type the whole address from your PC’s setup page, or scan the code there", true);
-        } else if (fails > 1) {
+        if (fails > 1) {
           setLost(true);
           say("Lost your PC. Is Dotdash running?", true);
         }

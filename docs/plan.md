@@ -62,11 +62,11 @@ The sliders sit in the volume key and are horizontal, like dithercn's `dither-sl
 
 ## Setup page
 
-Same look as the dashboard, light and dark, made with dithercn parts. In order: pair a device (QR code), finish setup (only while something is missing), your apps, voice chat app, start with Windows, updates, and a plain list of what is working. Only this PC can open it, as now.
+Same look as the dashboard, light and dark, made with dithercn parts. In order: connect a device (address and QR code), finish setup (only while something is missing), your apps, voice chat app, start with Windows, updates, and a plain list of what is working. Only this PC can open it, as now.
 
 ## Code
 
-- `server/`: the Rust program. `src/web.rs` (server, key check, routes), `config.rs`, `audio.rs`, `apps.rs` (finding, launching, pictures), `name.rs` (panel.local), `tray.rs`, `install.rs`, `update.rs`, and `readings/` (`fps.rs`, `gpu.rs`, `cpu.rs`, `game.rs`, `shared_memory.rs`). Pages, font and icons are built into the exe.
+- `server/`: the Rust program. `src/web.rs` (server, routes, who may ask what), `config.rs`, `audio.rs`, `apps.rs` (finding, launching, pictures), `name.rs` (panel.local), `tray.rs`, `install.rs`, `update.rs`, and `readings/` (`fps.rs`, `gpu.rs`, `cpu.rs`, `game.rs`, `shared_memory.rs`). Pages, font and icons are built into the exe.
 - `server/crates/`: `readings`, `install`, `cputemp` (the optional CPU temperature), `sign` (signing releases)
 - `web/`: the dashboard and the setup page, each built into one HTML file in `server/assets/`.
 

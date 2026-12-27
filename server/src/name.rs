@@ -1,10 +1,11 @@
 //! Answers "who is panel.local?" on the home network (multicast DNS), so the dashboard has an address people can type.
-use std::collections::HashMap;
+//! With several PCs on one network, the next one is panel2.local, and stays that there even while the first one is off.
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
-use std::os::windows::io::FromRawSocket;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::os::windows::io::{AsRawSocket, FromRawSocket};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 use std::{io, thread};
 
 use windows::Win32::NetworkManagement::IpHelper::{
@@ -14,9 +15,11 @@ use windows::Win32::NetworkManagement::IpHelper::{
 use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows::Win32::Networking::WinSock::{
     bind, closesocket, setsockopt, socket, WSAGetLastError, AF_INET, INVALID_SOCKET, IPPROTO_IP, IPPROTO_UDP,
-    IP_ADD_MEMBERSHIP, IP_MULTICAST_IF, IP_MULTICAST_TTL, IP_MREQ, SOCKADDR, SOCKADDR_IN, SOCKET_ADDRESS, SOCK_DGRAM,
-    SOL_SOCKET, SO_REUSEADDR,
+    IP_ADD_MEMBERSHIP, IP_MULTICAST_IF, IP_MULTICAST_TTL, IP_MREQ, SOCKADDR, SOCKADDR_IN, SOCKET, SOCKET_ADDRESS,
+    SOCK_DGRAM, SOL_SOCKET, SO_REUSEADDR,
 };
+
+use crate::{config, tray, win};
 
 const GROUP: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 251);
 const PORT: u16 = 5353;
@@ -24,16 +27,40 @@ const A: u16 = 1;
 const NSEC: u16 = 47;
 const ANY: u16 = 255;
 
-static HOST: OnceLock<&'static str> = OnceLock::new();
-static ANSWERING: AtomicUsize = AtomicUsize::new(0);
+const GROUP_PORT: SocketAddrV4 = SocketAddrV4::new(GROUP, PORT);
+/// More PCs than this on one network share the last name.
+const MOST: u16 = 20;
 
-/// The name this program goes by. Test copies use another, so that they don't answer for the real one.
-pub fn host() -> &'static str {
-    HOST.get_or_init(|| "panel.local")
+static TESTING: AtomicBool = AtomicBool::new(false);
+static ANSWERING: AtomicUsize = AtomicUsize::new(0);
+/// Which of the PCs on this network this one is.
+static NUMBER: AtomicU16 = AtomicU16::new(1);
+/// Another PC says it has our name.
+static CLASH: AtomicBool = AtomicBool::new(false);
+/// Every address this PC has had since the start. A PC on both cable and Wi-Fi hears itself.
+static OURS: Mutex<Option<HashSet<Ipv4Addr>>> = Mutex::new(None);
+
+fn ours() -> MutexGuard<'static, Option<HashSet<Ipv4Addr>>> {
+    OURS.lock().unwrap_or_else(|broken| broken.into_inner())
+}
+
+fn is_ours(who: Ipv4Addr) -> bool {
+    ours().as_ref().is_some_and(|all| all.contains(&who))
+}
+
+/// The name this program goes by: panel.local, or panel2.local when another PC on the network has that already.
+pub fn host() -> String {
+    numbered(NUMBER.load(Ordering::Relaxed))
+}
+
+/// Test copies use another name, so that they don't answer for the real one.
+fn numbered(number: u16) -> String {
+    let name = if TESTING.load(Ordering::Relaxed) { "dotdash-test" } else { "panel" };
+    if number <= 1 { format!("{name}.local") } else { format!("{name}{number}.local") }
 }
 
 pub fn use_test_name() {
-    let _ = HOST.set("dotdash-test.local");
+    TESTING.store(true, Ordering::Relaxed);
 }
 
 /// True once at least one network is being answered on.
@@ -62,24 +89,41 @@ impl Network {
 
 /// Networks come and go (sleep, Wi-Fi changes, VPNs), so look again every few seconds.
 fn watch() {
-    let mut open: HashMap<Network, Arc<AtomicBool>> = HashMap::new();
+    let mut open: HashMap<Network, (Arc<UdpSocket>, Arc<AtomicBool>)> = HashMap::new();
+    let mut home = None;
     loop {
         let now = networks();
-        open.retain(|network, alive| {
+        ours().get_or_insert_default().extend(now.iter().map(|network| network.me));
+        open.retain(|network, (_, alive)| {
             if !now.contains(network) {
                 alive.store(false, Ordering::Relaxed);
             }
             alive.load(Ordering::Relaxed)
         });
+        // Without internet for a moment, it is still the same home.
+        let place = win::network_id().or(home.clone());
+        let moved = place != home;
+        if CLASH.swap(false, Ordering::Relaxed) || moved || now.iter().any(|network| !open.contains_key(network)) {
+            home = place;
+            let before = host();
+            settle(&now, home.as_deref(), moved);
+            if host() != before {
+                for (network, (socket, _)) in &open {
+                    let _ = socket.send_to(&goodbye(&before, network.me), GROUP_PORT);
+                    let _ = socket.send_to(&answer(0, None, &host(), network.me, true, false), GROUP_PORT);
+                }
+                tray::renamed();
+            }
+        }
         for network in now {
             if open.contains_key(&network) {
                 continue;
             }
-            let Ok(socket) = join(Ipv4Addr::UNSPECIFIED, network.me) else { continue };
+            let Ok(socket) = join(Ipv4Addr::UNSPECIFIED, network.me).map(Arc::new) else { continue };
             // Tells everyone straight away, replacing an old address.
-            let _ = socket.send_to(&answer(0, None, network.me, true, false), (GROUP, PORT));
+            let _ = socket.send_to(&answer(0, None, &host(), network.me, true, false), GROUP_PORT);
             let alive = Arc::new(AtomicBool::new(true));
-            open.insert(network, alive.clone());
+            open.insert(network, (socket.clone(), alive.clone()));
             thread::spawn(move || {
                 ANSWERING.fetch_add(1, Ordering::Relaxed);
                 listen(&socket, network, &alive);
@@ -89,6 +133,52 @@ fn watch() {
         }
         thread::sleep(Duration::from_secs(5));
     }
+}
+
+/// Picks the first name that no other PC has, from the one this PC had in this home before. `moved`: just arrived there.
+fn settle(networks: &[Network], home: Option<&str>, moved: bool) {
+    let known = home.and_then(|home| config::get().numbers.get(home).copied()).unwrap_or(1);
+    let first = if moved { known } else { NUMBER.load(Ordering::Relaxed) };
+    let number = first_free(first, |name| networks.iter().any(|network| taken(name, network.me, GROUP_PORT)));
+    NUMBER.store(number, Ordering::Relaxed);
+    if let Some(home) = home.filter(|_| number != known) {
+        // If this can't be saved, it still works for as long as the other PC is on first.
+        let _ = config::change(|c| {
+            c.numbers.insert(home.into(), number);
+        });
+    }
+}
+
+fn first_free(first: u16, taken: impl Fn(&str) -> bool) -> u16 {
+    (first.clamp(1, MOST)..MOST).find(|number| !taken(&numbered(*number))).unwrap_or(MOST)
+}
+
+/// Whether another device has this name. `to`: whom to ask, which is everyone except in a test.
+fn taken(name: &str, me: Ipv4Addr, to: SocketAddrV4) -> bool {
+    let ask = || -> io::Result<bool> {
+        // From a port of its own, so the answer comes straight back instead of to everyone.
+        let socket = UdpSocket::bind((me, 0))?;
+        socket.set_multicast_ttl_v4(255)?;
+        let raw = SOCKET(socket.as_raw_socket() as usize);
+        if unsafe { setsockopt(raw, IPPROTO_IP.0, IP_MULTICAST_IF, Some(&me.octets())) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let mut packet = [0u8; 9000];
+        // Wi-Fi loses some of what is sent to everyone, so ask more than once.
+        for _ in 0..3 {
+            socket.send_to(&question(name), to)?;
+            let asked = Instant::now();
+            while let Some(left) = Duration::from_millis(250).checked_sub(asked.elapsed()).filter(|left| !left.is_zero()) {
+                socket.set_read_timeout(Some(left))?;
+                let Ok((length, _)) = socket.recv_from(&mut packet) else { continue };
+                if claims(&packet[..length], name).into_iter().any(|who| !is_ours(who)) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    };
+    ask().unwrap_or(false)
 }
 
 /// Only networks with a router: VPNs and virtual machines would hand out addresses the iPad cannot reach.
@@ -191,23 +281,31 @@ fn listen(socket: &UdpSocket, network: Network, alive: &AtomicBool) {
         if !network.contains(*who.ip()) {
             continue;
         }
-        for (reply, to) in replies(&packet[..length], who, network.me) {
+        let (packet, host) = (&packet[..length], host());
+        for (reply, to) in replies(packet, &host, who, network.me) {
             let _ = socket.send_to(&reply, to);
+        }
+        // Two PCs that started at the same moment, or whose networks were joined. The lower address keeps the name.
+        if let Some(other) = claims(packet, &host).into_iter().find(|who| *who != network.me && !is_ours(*who)) {
+            if other < network.me {
+                CLASH.store(true, Ordering::Relaxed); // `watch` finds another name
+            } else {
+                let _ = socket.send_to(&answer(0, None, &host, network.me, true, false), GROUP_PORT);
+            }
         }
     }
 }
 
 /// What to send back for a packet, and where to.
-fn replies(packet: &[u8], who: SocketAddrV4, me: Ipv4Addr) -> Vec<(Vec<u8>, SocketAddrV4)> {
-    let Some(asked) = asks(packet) else { return Vec::new() };
-    let group = SocketAddrV4::new(GROUP, PORT);
+fn replies(packet: &[u8], host: &str, who: SocketAddrV4, me: Ipv4Addr) -> Vec<(Vec<u8>, SocketAddrV4)> {
+    let Some(asked) = asks(packet, host) else { return Vec::new() };
     if who.port() != PORT {
         // A plain DNS client: reply to it alone, in ordinary DNS form.
         let id = u16::from_be_bytes([packet[0], packet[1]]);
-        return vec![(answer(id, Some(&asked.question), me, asked.a, asked.other), who)];
+        return vec![(answer(id, Some(&asked.question), host, me, asked.a, asked.other), who)];
     }
-    let reply = answer(0, None, me, asked.a, asked.other);
-    let mut all = vec![(reply.clone(), group)];
+    let reply = answer(0, None, host, me, asked.a, asked.other);
+    let mut all = vec![(reply.clone(), GROUP_PORT)];
     if asked.direct {
         all.insert(0, (reply, who));
     }
@@ -225,9 +323,40 @@ struct Asked {
     question: Vec<u8>,
 }
 
+fn word(packet: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_be_bytes([*packet.get(at)?, *packet.get(at + 1)?]))
+}
+
+/// The addresses that an answer packet gives for `host`. Names that are being given up don't count.
+fn claims(packet: &[u8], host: &str) -> Vec<Ipv4Addr> {
+    let mut found = Vec::new();
+    let mut read = || -> Option<()> {
+        if packet.get(2)? & 0x80 == 0 {
+            return None; // questions from others
+        }
+        let mut at = 12;
+        for _ in 0..word(packet, 4)? {
+            at = read_name(packet, at)?.1 + 4;
+        }
+        for _ in 0..u32::from(word(packet, 6)?) + u32::from(word(packet, 8)?) + u32::from(word(packet, 10)?) {
+            let (name, after) = read_name(packet, at)?;
+            let (kind, class) = (word(packet, after)?, word(packet, after + 2)?);
+            let stays = word(packet, after + 4)? != 0 || word(packet, after + 6)? != 0;
+            let data = packet.get(after + 10..after + 10 + usize::from(word(packet, after + 8)?))?;
+            at = after + 10 + data.len();
+            if let (A, 1, true, Ok(who)) = (kind, class & 0x7FFF, stays && name.eq_ignore_ascii_case(host), <[u8; 4]>::try_from(data)) {
+                found.push(Ipv4Addr::from(who));
+            }
+        }
+        Some(())
+    };
+    let _ = read(); // what came before a broken part still counts
+    found
+}
+
 /// Reads a DNS question packet. None when it is not about us.
-fn asks(packet: &[u8]) -> Option<Asked> {
-    let word = |at: usize| Some(u16::from_be_bytes([*packet.get(at)?, *packet.get(at + 1)?]));
+fn asks(packet: &[u8], host: &str) -> Option<Asked> {
+    let word = |at| word(packet, at);
     if packet.len() < 12 || packet[2] & 0x80 != 0 {
         return None; // answers from others
     }
@@ -237,7 +366,7 @@ fn asks(packet: &[u8]) -> Option<Asked> {
         let Some((name, after)) = read_name(packet, at) else { break };
         let (Some(kind), Some(class)) = (word(after), word(after + 2)) else { break };
         at = after + 4;
-        if !name.eq_ignore_ascii_case(host()) || !matches!(class & 0x7FFF, 1 | 255) {
+        if !name.eq_ignore_ascii_case(host) || !matches!(class & 0x7FFF, 1 | 255) {
             continue;
         }
         if kind == A || kind == ANY {
@@ -247,7 +376,7 @@ fn asks(packet: &[u8]) -> Option<Asked> {
         }
         asked.direct |= class & 0x8000 != 0;
         if asked.question.is_empty() {
-            asked.question = write_name(host());
+            asked.question = write_name(host);
             asked.question.extend(kind.to_be_bytes());
             asked.question.extend([0, 1]);
         }
@@ -294,9 +423,21 @@ fn write_name(name: &str) -> Vec<u8> {
     out
 }
 
+/// Asks who has this name.
+fn question(name: &str) -> Vec<u8> {
+    [&[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0], &write_name(name)[..], &[0, A as u8, 0, 1]].concat()
+}
+
+/// Gives up a name: an address that is valid for 0 seconds. It leaves out the mark (0x80) that would also remove
+/// the address of the PC that has the name now.
+fn goodbye(host: &str, me: Ipv4Addr) -> Vec<u8> {
+    let valid = [0, A as u8, 0, 1, 0, 0, 0, 0, 0, 4];
+    [&[0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0], &write_name(host)[..], &valid, &me.octets()].concat()
+}
+
 /// Our IPv4 address, plus a note (NSEC) that there is no IPv6 one. Without the note, phones wait for it before loading.
-fn answer(id: u16, question: Option<&[u8]>, me: Ipv4Addr, a: bool, other: bool) -> Vec<u8> {
-    let name = write_name(host());
+fn answer(id: u16, question: Option<&[u8]>, host: &str, me: Ipv4Addr, a: bool, other: bool) -> Vec<u8> {
+    let name = write_name(host);
     let legacy = question.is_some();
     let class: u16 = if legacy { 1 } else { 0x8001 };
     let seconds: u32 = if legacy { 10 } else { 120 };
@@ -334,7 +475,9 @@ pub fn lan_address() -> IpAddr {
 mod tests {
     use super::*;
 
-    fn question(name: &str, kind: u16, class: u16) -> Vec<u8> {
+    const HOST: &str = "panel.local";
+
+    fn asking(name: &str, kind: u16, class: u16) -> Vec<u8> {
         let mut packet = vec![0x12, 0x34, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
         packet.extend(write_name(name));
         packet.extend(kind.to_be_bytes());
@@ -344,44 +487,44 @@ mod tests {
 
     #[test]
     fn understands_questions() {
-        let asked = asks(&question("Panel.LOCAL", A, 1)).unwrap();
+        let asked = asks(&asking("Panel.LOCAL", A, 1), HOST).unwrap();
         assert_eq!((asked.a, asked.other, asked.direct), (true, false, false));
-        let asked = asks(&question("panel.local", 28, 0x8001)).unwrap();
+        let asked = asks(&asking("panel.local", 28, 0x8001), HOST).unwrap();
         assert_eq!((asked.a, asked.other, asked.direct), (false, true, true));
-        assert_eq!(asks(&question("printer.local", A, 1)), None);
-        assert_eq!(asks(&question("panel.local", A, 3)), None);
-        let mut reply = question("panel.local", A, 1);
+        assert_eq!(asks(&asking("printer.local", A, 1), HOST), None);
+        assert_eq!(asks(&asking("panel.local", A, 3), HOST), None);
+        let mut reply = asking("panel.local", A, 1);
         reply[2] = 0x84;
-        assert_eq!(asks(&reply), None);
+        assert_eq!(asks(&reply, HOST), None);
         for end in 0..29 {
-            assert_eq!(asks(&question("panel.local", A, 1)[..end]), None, "cut off after {end}");
+            assert_eq!(asks(&asking("panel.local", A, 1)[..end], HOST), None, "cut off after {end}");
         }
     }
 
     #[test]
     fn follows_shortened_names() {
         // "printer.local", then "panel" + a pointer to the "local" at 20.
-        let mut packet = question("printer.local", A, 1);
+        let mut packet = asking("printer.local", A, 1);
         packet[5] = 2;
         packet.extend(b"\x05panel\xC0\x14");
         packet.extend([0, 1, 0, 1]);
-        assert!(asks(&packet).unwrap().a);
+        assert!(asks(&packet, HOST).unwrap().a);
         // A pointer to itself must not hang.
-        let mut circle = question("x", A, 1);
+        let mut circle = asking("x", A, 1);
         circle.splice(12.., [0xC0, 12, 0, 1, 0, 1]);
-        assert_eq!(asks(&circle), None);
+        assert_eq!(asks(&circle, HOST), None);
     }
 
     #[test]
     fn answers_like_the_first_version() {
         let me = Ipv4Addr::new(192, 168, 1, 20);
         let hex = |bytes: Vec<u8>| bytes.iter().map(|b| format!("{b:02X}")).collect::<String>();
-        let plain = question("panel.local", A, 1);
+        let plain = asking("panel.local", A, 1);
         // Made with LocalName.Answer in the C# version.
-        assert_eq!(hex(answer(0, None, me, true, false)), "0000840000000001000000010570616E656C056C6F63616C0000018001000000780004C0A801140570616E656C056C6F63616C00002F80010000007800100570616E656C056C6F63616C00000140");
-        assert_eq!(hex(answer(0, None, me, false, true)), "0000840000000001000000000570616E656C056C6F63616C00002F80010000007800100570616E656C056C6F63616C00000140");
-        assert_eq!(hex(answer(0, None, me, true, true)), "0000840000000002000000000570616E656C056C6F63616C0000018001000000780004C0A801140570616E656C056C6F63616C00002F80010000007800100570616E656C056C6F63616C00000140");
-        assert_eq!(hex(answer(0x1234, Some(&plain[12..]), me, true, false)), "1234840000010001000000010570616E656C056C6F63616C00000100010570616E656C056C6F63616C00000100010000000A0004C0A801140570616E656C056C6F63616C00002F00010000000A00100570616E656C056C6F63616C00000140");
+        assert_eq!(hex(answer(0, None, HOST, me, true, false)), "0000840000000001000000010570616E656C056C6F63616C0000018001000000780004C0A801140570616E656C056C6F63616C00002F80010000007800100570616E656C056C6F63616C00000140");
+        assert_eq!(hex(answer(0, None, HOST, me, false, true)), "0000840000000001000000000570616E656C056C6F63616C00002F80010000007800100570616E656C056C6F63616C00000140");
+        assert_eq!(hex(answer(0, None, HOST, me, true, true)), "0000840000000002000000000570616E656C056C6F63616C0000018001000000780004C0A801140570616E656C056C6F63616C00002F80010000007800100570616E656C056C6F63616C00000140");
+        assert_eq!(hex(answer(0x1234, Some(&plain[12..]), HOST, me, true, false)), "1234840000010001000000010570616E656C056C6F63616C00000100010570616E656C056C6F63616C00000100010000000A0004C0A801140570616E656C056C6F63616C00002F00010000000A00100570616E656C056C6F63616C00000140");
     }
 
     #[test]
@@ -389,11 +532,11 @@ mod tests {
         let me = Ipv4Addr::new(192, 168, 1, 20);
         let phone = SocketAddrV4::new(Ipv4Addr::new(192, 168, 1, 30), PORT);
         let group = SocketAddrV4::new(GROUP, PORT);
-        let to = |packet: &[u8], who| replies(packet, who, me).into_iter().map(|r| r.1).collect::<Vec<_>>();
-        assert_eq!(to(&question("panel.local", A, 1), phone), [group]);
-        assert_eq!(to(&question("panel.local", A, 0x8001), phone), [phone, group]);
+        let to = |packet: &[u8], who| replies(packet, HOST, who, me).into_iter().map(|r| r.1).collect::<Vec<_>>();
+        assert_eq!(to(&asking("panel.local", A, 1), phone), [group]);
+        assert_eq!(to(&asking("panel.local", A, 0x8001), phone), [phone, group]);
         let plain = SocketAddrV4::new(*phone.ip(), 50000);
-        assert_eq!(to(&question("panel.local", A, 1), plain), [plain]);
+        assert_eq!(to(&asking("panel.local", A, 1), plain), [plain]);
         assert_eq!(to(b"\0\0\0", phone), []);
     }
 
@@ -408,11 +551,69 @@ mod tests {
         let phone = UdpSocket::bind("127.0.0.1:0").unwrap();
         phone.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
         phone.send_to(b"rubbish", (me, PORT)).unwrap();
-        phone.send_to(&question("panel.local", A, 1), (me, PORT)).unwrap();
+        phone.send_to(&asking("panel.local", A, 1), (me, PORT)).unwrap();
         let mut packet = [0u8; 500];
         let (length, _) = phone.recv_from(&mut packet).unwrap();
-        let plain = question("panel.local", A, 1);
-        assert_eq!(packet[..length], answer(0x1234, Some(&plain[12..]), me, true, false));
+        let plain = asking("panel.local", A, 1);
+        assert_eq!(packet[..length], answer(0x1234, Some(&plain[12..]), HOST, me, true, false));
+        alive.store(false, Ordering::Relaxed);
+        listener.join().unwrap();
+    }
+
+    #[test]
+    fn hears_who_has_a_name() {
+        let other = Ipv4Addr::new(192, 168, 1, 30);
+        let plain = asking(HOST, A, 1);
+        for packet in [
+            answer(0, None, "Panel.Local", other, true, false),
+            answer(0, None, HOST, other, true, true),
+            answer(7, Some(&plain[12..]), HOST, other, true, false),
+        ] {
+            assert_eq!(claims(&packet, HOST), [other]);
+            assert!(claims(&packet, "panel2.local").is_empty());
+            for end in 0..packet.len() {
+                let _ = claims(&packet[..end], HOST); // must not panic
+            }
+        }
+        assert!(claims(&answer(0, None, HOST, other, false, true), HOST).is_empty(), "only says there is no IPv6 address");
+        assert!(claims(&goodbye(HOST, other), HOST).is_empty());
+        assert!(claims(&plain, HOST).is_empty());
+        assert!(claims(b"\0\0\x84", HOST).is_empty());
+        assert!(asks(&question(HOST), HOST).unwrap().a);
+    }
+
+    #[test]
+    fn takes_the_next_free_name() {
+        let with = |first, others: &[&str]| numbered(first_free(first, |name| others.contains(&name)));
+        assert_eq!(with(1, &[]), "panel.local");
+        assert_eq!(with(1, &["panel.local"]), "panel2.local");
+        assert_eq!(with(1, &["panel.local", "panel2.local"]), "panel3.local");
+        assert_eq!(with(2, &[]), "panel2.local", "the first PC is only off");
+        assert_eq!((with(0, &[]), with(900, &[])), ("panel.local".into(), "panel20.local".into()));
+        assert_eq!(first_free(1, |_| true), MOST);
+    }
+
+    /// Two PCs, both inside this one: the other is 127.0.0.2.
+    #[test]
+    fn asks_and_hears_another_pc() {
+        let (me, other) = (Ipv4Addr::LOCALHOST, Ipv4Addr::new(127, 0, 0, 2));
+        let socket = join(other, other).unwrap();
+        let alive = Arc::new(AtomicBool::new(true));
+        let on = alive.clone();
+        let listener = thread::spawn(move || listen(&socket, Network { me: other, prefix: 8 }, &on));
+        let to = SocketAddrV4::new(other, PORT);
+        assert!(taken("panel.local", me, to));
+        assert!(!taken("panel2.local", me, to));
+        // It is told that somebody with a lower address has its name.
+        let teller = UdpSocket::bind((me, 0)).unwrap();
+        teller.send_to(&answer(0, None, HOST, me, true, false), to).unwrap();
+        let start = Instant::now();
+        while !CLASH.load(Ordering::Relaxed) {
+            assert!(start.elapsed() < Duration::from_secs(3), "did not notice");
+            thread::sleep(Duration::from_millis(10));
+        }
+        ours().get_or_insert_default().insert(other);
+        assert!(!taken("panel.local", me, to), "that is this PC itself, by its other network card");
         alive.store(false, Ordering::Relaxed);
         listener.join().unwrap();
     }

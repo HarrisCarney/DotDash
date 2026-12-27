@@ -142,24 +142,50 @@ pub fn message_box(text: &str) {
     }
 }
 
-/// Whether every network that leads to the internet is marked as public in Windows. VPNs and virtual machines have
-/// networks of their own, but rarely with the internet on them. False when Windows does not say.
-pub fn public_network() -> bool {
+/// The networks that lead to the internet: whether Windows marks each as public, and the name Windows knows it by, which
+/// stays the same for a home. VPNs and virtual machines have networks of their own, but rarely with the internet on them.
+fn internet() -> Vec<(bool, String)> {
     let ask = || unsafe {
         let manager: INetworkListManager = CoCreateInstance(&NetworkListManager, None, CLSCTX_ALL).ok()?;
         let list = manager.GetNetworks(NLM_ENUM_NETWORK_CONNECTED).ok()?;
-        let mut answer = None;
+        let mut found = Vec::new();
         loop {
             let (mut one, mut got) = ([None], 0);
             if list.Next(&mut one, Some(&mut got)).is_err() || got == 0 {
-                return answer;
+                return Some(found);
             }
             let Some(network) = one[0].take() else { continue };
             if network.GetConnectivity().is_ok_and(|to| to.0 & NLM_CONNECTIVITY_IPV4_INTERNET.0 != 0) {
                 let public = network.GetCategory().is_ok_and(|category| category == NLM_NETWORK_CATEGORY_PUBLIC);
-                answer = Some(answer.unwrap_or(true) && public);
+                let id = network.GetNetworkId().map(|id| format!("{id:?}")).unwrap_or_default();
+                found.push((public, id));
             }
         }
     };
-    in_shell(ask).flatten().unwrap_or(false)
+    in_shell(ask).flatten().unwrap_or_default()
+}
+
+/// Whether every network that leads to the internet is marked as public in Windows. False when Windows does not say.
+pub fn public_network() -> bool {
+    let all = internet();
+    !all.is_empty() && all.iter().all(|(public, _)| *public)
+}
+
+/// Tells one home from another. None while there is no internet. With several networks, always the same one of them.
+pub fn network_id() -> Option<String> {
+    internet().into_iter().map(|(_, id)| id).filter(|id| !id.is_empty()).min()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// There may be no internet where this runs, but asking twice has to give the same answer.
+    #[test]
+    fn knows_a_network_again() {
+        let id = network_id();
+        println!("{id:?}");
+        assert!(id.as_ref().is_none_or(|id| id.len() == 36), "{id:?}");
+        assert_eq!(id, network_id());
+    }
 }

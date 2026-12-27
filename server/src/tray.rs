@@ -1,6 +1,5 @@
 //! The icon by the clock.
 use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
-use std::sync::OnceLock;
 
 use windows::core::{w, Result, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
@@ -32,8 +31,6 @@ const QUIT: usize = 3;
 
 /// What Windows broadcasts when the taskbar is new, as after Explorer crashed.
 static NEW_TASKBAR: AtomicU32 = AtomicU32::new(0);
-/// The address without "http://".
-static ADDRESS: OnceLock<String> = OnceLock::new();
 /// The hidden window behind the icon, or 0.
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 
@@ -45,9 +42,22 @@ pub fn close() {
     }
 }
 
+/// The address without "http://".
+fn address() -> String {
+    api::named_address().trim_start_matches("http://").to_string()
+}
+
+/// Shows the new address on the icon, from any thread.
+pub fn renamed() {
+    let window = HWND(WINDOW.load(Ordering::Relaxed) as _);
+    if !window.is_invalid() {
+        // The same as for a new taskbar: the icon that is there gets everything again.
+        let _ = unsafe { PostMessageW(Some(window), NEW_TASKBAR.load(Ordering::Relaxed), WPARAM(0), LPARAM(0)) };
+    }
+}
+
 /// Shows the icon and keeps the program running until Quit is chosen.
 pub fn run() -> Result<()> {
-    let _ = ADDRESS.set(api::named_address().trim_start_matches("http://").to_string());
     unsafe {
         NEW_TASKBAR.store(RegisterWindowMessageW(w!("TaskbarCreated")), Ordering::Relaxed);
         let program = GetModuleHandleW(None)?.into();
@@ -94,7 +104,7 @@ fn details(window: HWND) -> NOTIFYICONDATAW {
         Anonymous: NOTIFYICONDATAW_0 { uVersion: NOTIFYICON_VERSION_4 },
         ..Default::default()
     };
-    let tip = format!("Dotdash: {}", ADDRESS.get().map_or("", String::as_str));
+    let tip = format!("Dotdash: {}", address());
     for (to, from) in icon.szTip.iter_mut().take(127).zip(tip.encode_utf16()) {
         *to = from;
     }
@@ -134,7 +144,7 @@ unsafe fn menu(window: HWND) {
     };
     let starts = install::starts_with_windows();
     item(MF_STRING | MF_GRAYED, 0, &format!("Dotdash {}", env!("CARGO_PKG_VERSION")));
-    item(MF_STRING | MF_GRAYED, 0, ADDRESS.get().map_or("", String::as_str));
+    item(MF_STRING | MF_GRAYED, 0, &address());
     item(MF_SEPARATOR, 0, "");
     item(MF_STRING, OPEN, "Open setup page");
     item(if starts { MF_STRING | MF_CHECKED } else { MF_STRING }, STARTUP, "Start with Windows");

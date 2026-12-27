@@ -2,7 +2,7 @@
 
 The contract between `server/` and `web/`. Change it here first.
 
-Every `/api/` call needs the header `X-Key`. A missing or wrong key gets status 401. `/api/setup*` also only answers this PC (loopback). Replies are JSON and never cached. Any reading can be `null`. A failed action replies `{ "error": "words for the user" }` with status 200.
+Every `/api/` call needs the header `X-Key`, or it gets status 401. For the dashboard its value does not matter: anyone on the network may open that. The header only keeps other websites out, because browsers do not let them send it. `/api/setup*` needs the key from `config.json` in it, and only answers this PC (loopback). Replies are JSON and never cached. Any reading can be `null`. A failed action replies `{ "error": "words for the user" }` with status 200.
 
 ## Pages
 
@@ -48,7 +48,7 @@ The app's picture: Steam's wide cover (JPEG) or the program's icon (PNG), or 404
 ```json
 {
   "version": "0.1.0",
-  "pair": { "named": "http://panel.local/#KEY", "address": "http://192.168.1.20:8765/#KEY" },
+  "pair": { "named": "http://panel.local/", "address": "http://192.168.1.20:8765/" },
   "connected": true,
   "apps": [{ "name": "Spotify", "target": "C:\\...\\Spotify.lnk" }],
   "fps": "permission", "fpsSource": null, "game": null,
@@ -59,7 +59,7 @@ The app's picture: Steam's wide cover (JPEG) or the program's icon (PNG), or 404
 }
 ```
 
-- `pair.named` is null when the name cannot be answered. `connected`: a dashboard asked for its state in the last 10 seconds.
+- `pair.named` is null when the name cannot be answered. It is `panel2.local` (then 3, and so on) when another PC on the network is `panel.local` already, and can change while Dotdash runs. `connected`: a dashboard asked for its state in the last 10 seconds.
 - `fps`: as `fpsState`. `fpsSource`: `windows`, `rivatuner` or null. `cpuTemp`: `afterburner`, `dotdash` or null.
 - `publicNetwork`: Windows treats the network with the internet on it as public. The firewall rule covers private networks only, so devices cannot get in until the user changes that in Windows' settings.
 - `cpuTempDriver`: Dotdash's own CPU temperature, which installs the PawnIO driver. `unsupported`, `off`, `on` or `failed` (turned on, but no reading).

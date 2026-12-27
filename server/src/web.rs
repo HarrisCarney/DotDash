@@ -26,7 +26,8 @@ pub struct Request {
     pub path: String,
     /// After the "?".
     pub query: String,
-    pub key: String,
+    /// None when the caller did not send the header at all.
+    pub key: Option<String>,
     pub host: String,
     pub body: Vec<u8>,
     /// Sent from this PC.
@@ -164,7 +165,7 @@ fn read(stream: &mut impl Read, local: bool) -> Result<Request, Refusal> {
         method: method.into(),
         path: path.into(),
         query: query.into(),
-        key: String::new(),
+        key: None,
         host: String::new(),
         body: Vec::new(),
         local,
@@ -181,7 +182,7 @@ fn read(stream: &mut impl Read, local: bool) -> Result<Request, Refusal> {
                 Err(_) => return refuse(400, "Not understood"),
             },
             "transfer-encoding" => return refuse(411, "Say how long it is"),
-            "x-key" => request.key = value.into(),
+            "x-key" => request.key = Some(value.into()),
             "host" => {
                 hosts += 1;
                 request.host = value.into();
@@ -217,7 +218,7 @@ fn host_is_ours(host: &str) -> bool {
     let bare = bare.strip_suffix('.').unwrap_or(bare);
     bare.parse::<IpAddr>().is_ok()
         || bare.eq_ignore_ascii_case("localhost")
-        || bare.eq_ignore_ascii_case(name::host())
+        || bare.eq_ignore_ascii_case(&name::host())
 }
 
 /// Takes the same time wherever the first difference is.
@@ -240,12 +241,17 @@ fn route(request: &Request, key: &str) -> Reply {
         _ => {}
     }
     let Some(call) = request.path.strip_prefix("/api/") else { return Reply::text(404, "Not found") };
-    if !key_is_right(&request.key, key) {
-        return Reply::text(401, "Wrong or missing key");
-    }
-    // Choosing which programs a phone may start is only possible from this PC.
-    if (call == "setup" || call.starts_with("setup/")) && !request.local {
-        return Reply::text(404, "Not found");
+    // The dashboard is open to the whole network, but not to other websites open in somebody's browser there. Those can
+    // send requests here, only not with this header: the browser asks first whether it may, and nothing here says yes.
+    let Some(given) = &request.key else { return Reply::text(401, "Missing header") };
+    if call == "setup" || call.starts_with("setup/") {
+        // Choosing which programs a phone may start is only possible from this PC, with the key.
+        if !request.local {
+            return Reply::text(404, "Not found");
+        }
+        if !key_is_right(given, key) {
+            return Reply::text(401, "Wrong key");
+        }
     }
     api::call(call, request).unwrap_or(Reply::text(404, "Not found"))
 }
@@ -282,7 +288,7 @@ mod tests {
         let raw = b"POST /api/do?x=1 HTTP/1.1\r\nHost: 192.168.1.20:8765\r\nx-KEY:  abc \r\nContent-Length: 4\r\n\r\nbodyand more";
         let request = read(&mut &raw[..], false).ok().unwrap();
         assert_eq!((request.method.as_str(), request.path.as_str(), request.query.as_str()), ("POST", "/api/do", "x=1"));
-        assert_eq!((request.key.as_str(), request.body.as_slice(), request.local), ("abc", &b"body"[..], false));
+        assert_eq!((request.key.as_deref(), request.body.as_slice(), request.local), (Some("abc"), &b"body"[..], false));
     }
 
     #[test]
@@ -311,23 +317,28 @@ mod tests {
     }
 
     #[test]
-    fn keeps_setup_to_this_pc_and_needs_the_key() {
-        let ask = |path: &str, key: &str, local| {
+    fn keeps_setup_to_this_pc_and_other_websites_out() {
+        let send = |method: &str, path: &str, key: Option<&str>, local| {
             let request = Request {
-                method: "GET".into(),
+                method: method.into(),
                 path: path.into(),
                 query: String::new(),
-                key: key.into(),
+                key: key.map(str::to_string),
                 host: "192.168.1.20".into(),
                 body: Vec::new(),
                 local,
             };
             route(&request, "secret").code
         };
+        let ask = |path: &str, key: &str, local| send("GET", path, Some(key), local);
         assert_eq!((ask("/", "", false), ask("/icon.ico", "", false)), (200, 200));
         assert_eq!((ask("/setup", "", true), ask("/setup", "", false)), (200, 404));
-        assert_eq!((ask("/api/state", "wrong", true), ask("/api/state", "", false)), (401, 401));
-        assert_eq!((ask("/api/setup", "wrong", true), ask("/api/setup", "wrong", false)), (401, 401));
+        // No key, an old one from when it was needed, or anything else: only the header has to be there.
+        assert_eq!((ask("/api/nothing", "", false), ask("/api/nothing", "wrong", false)), (404, 404));
+        assert_eq!((ask("/api/setup", "wrong", true), ask("/api/setup", "", true)), (401, 401));
+        for (method, path) in [("GET", "/api/state"), ("POST", "/api/do"), ("OPTIONS", "/api/do"), ("GET", "/api/icon"), ("GET", "/api/setup")] {
+            assert_eq!((send(method, path, None, false), send(method, path, None, true)), (401, 401), "{method} {path}");
+        }
         for path in ["/api/setup", "/api/setup/found", "/api/setup/permission", "/api/nothing", "/nothing"] {
             assert_eq!(ask(path, "secret", false), 404, "{path}");
         }

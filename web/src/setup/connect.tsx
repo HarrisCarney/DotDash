@@ -50,7 +50,9 @@ export const Connect = ({ pair, connected, publicNetwork, blocked }: Pick<Setup,
   const [copied, setCopied] = useState("");
   const byName = pair.named !== null && !numbers;
   const address = byName ? pair.named! : pair.address;
-  const [site, key] = address.replace(/^http:\/\//, "").split("#");
+  const site = address.replace(/^http:\/\/|\/$/g, "");
+  /** Another PC here is panel.local already. */
+  const second = byName && /^panel\d+\./.test(site);
 
   const copy = async () => {
     try {
@@ -88,14 +90,7 @@ export const Connect = ({ pair, connected, publicNetwork, blocked }: Pick<Setup,
           <Link connected={connected} />
           <h3>Or type this address</h3>
           <div className="address">
-            <code>
-              {site}
-              {key && (
-                <>
-                  <wbr />#{key}
-                </>
-              )}
-            </code>
+            <code>{site}</code>
           </div>
           <div className="actions">
             <Button onClick={copy}>Copy address</Button>
@@ -109,8 +104,8 @@ export const Connect = ({ pair, connected, publicNetwork, blocked }: Pick<Setup,
           <p className="small">
             {numbers && pair.named !== null
               ? "This is the same dashboard by its number address, which works when a network doesn’t pass names on. The code above has changed too. "
-              : byName && `Your device remembers this PC, so next time ${site.replace(/\/$/, "")} is enough. `}
-            The part after # is your key. Only share it with people who may control this PC.
+              : second && `Another PC on this network is already panel.local, so this one is ${site} here. `}
+            Anyone on your Wi-Fi can open the dashboard. This setup page only opens on this PC.
           </p>
         </div>
       </div>

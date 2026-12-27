@@ -24,7 +24,7 @@ Pages first, because the exe contains them. In `web/`, then in `server/`:
 
 ## Where things are in `server/`
 
-- `src/`: `main.rs` (start order), `web.rs` (server), `api.rs`, `audio.rs` (mic, volume, volume per app), `apps.rs` (launching, pictures), `name.rs` (panel.local), `tray.rs`, `config.rs`, `win.rs`
+- `src/`: `main.rs` (start order), `web.rs` (server), `api.rs`, `audio.rs` (mic, volume, volume per app), `apps.rs` (launching, pictures), `name.rs` (panel.local, or panel2.local for a second PC), `tray.rs`, `config.rs`, `win.rs`
 - `crates/readings`: FPS from Windows' event tracing, else RivaTuner; graphics card from `nvml.dll`, else Windows; CPU temperature from Afterburner only; which game is running
 - `crates/install`: copies itself to `%LOCALAPPDATA%\Programs\Dotdash`, the one administrator step, updates from GitHub with a signature and a way back, uninstall. Settings live in `%APPDATA%\Dotdash`.
 - `crates/sign`: signs releases. `crates/cputemp`: optional CPU temperature through PawnIO.
@@ -74,6 +74,11 @@ The iPad loads the page over plain `http://`, so browser features that need a se
 - One administrator prompt is fine. Nothing that could upset an anti-cheat system.
 - CPU temperature through PawnIO is an option that is off by default. Never install it for them. Say only what is known: no confirmed bans were found, one forum post claims some without evidence, and no anti-cheat company calls it safe.
 - Volume is a horizontal slider in the volume tile, two of them during a game. A column of vertical ones was tried first.
+
+## Decided by the user (2026-12-27)
+
+- The dashboard needs no key: typing `panel.local` is enough. The setup page keeps its key and only opens on this PC. The `X-Key` header stays required, to keep other websites out.
+- A second PC on the same network is `panel2.local`. It remembers that for each network (`numbers` in `config.json`), so names don't swap when one PC is off.
 
 ## Offered, not answered
 

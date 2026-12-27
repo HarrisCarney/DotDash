@@ -22,7 +22,11 @@ New, unsigned programs that update themselves are sometimes mistaken for malware
 
 1. **Run Dotdash.exe.** It installs itself for your account only and opens the setup page in your browser. From then on it lives in an icon by the clock.
 2. **Choose "Finish setup"** and approve the one administrator prompt. Then sign out of Windows and back in once, or the FPS stays empty.
-3. **Open the address from the setup page** on the iPad: type all of it, including the part after `#`, or scan the QR code with the camera. The iPad has to be on the same Wi-Fi as the PC, and Windows must treat that network as private.
+3. **Open `panel.local` on the iPad**, or scan the QR code on the setup page. The iPad has to be on the same Wi-Fi as the PC, and Windows must treat that network as private.
+
+With a second PC on the same Wi-Fi, that one is `panel2.local`. Each setup page shows its own address.
+
+Anyone on your Wi-Fi can open the dashboard, without a password. They could see its readings, mute your mic, change the volume and open the apps on your list. Choosing those apps is only possible on the PC itself.
 
 ## What it changes on your PC
 

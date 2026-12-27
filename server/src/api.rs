@@ -62,7 +62,7 @@ pub struct Doors {
 
 pub static DOORS: OnceLock<Doors> = OnceLock::new();
 
-/// The address with a name in it, http://panel.local. Without port 80 it needs ":8765".
+/// The address with a name in it, http://panel.local, or panel2.local for a second PC. Without port 80 it needs ":8765".
 pub fn named_address() -> String {
     let doors = DOORS.get().unwrap_or(&Doors { port: 80, plain: true });
     let port = if doors.plain || doors.port == 80 { String::new() } else { format!(":{}", doors.port) };
@@ -74,7 +74,7 @@ pub fn setup_address() -> String {
     format!("http://127.0.0.1:{}/setup#{}", config.port, config.key)
 }
 
-/// Answers a call to /api/`what`, from someone who has the key. None when there is no such call.
+/// Answers a call to /api/`what`, from someone who may make it. None when there is no such call.
 pub fn call(what: &str, request: &Request) -> Option<Reply> {
     let reply = match (request.method.as_str(), what) {
         ("GET", "state") => {
@@ -338,8 +338,8 @@ fn setup() -> Value {
     json!({
         "version": env!("CARGO_PKG_VERSION"),
         "pair": {
-            "named": name::running().then(|| format!("{}/#{}", named_address(), config.key)),
-            "address": format!("http://{}:{}/#{}", name::lan_address(), config.port, config.key),
+            "named": name::running().then(|| format!("{}/", named_address())),
+            "address": format!("http://{}:{}/", name::lan_address(), config.port),
         },
         "connected": connected(),
         "publicNetwork": public_network(),
