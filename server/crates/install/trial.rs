@@ -42,7 +42,7 @@ fn main() {
     });
     install::update::start(|| !root().join("no updates").exists(), || root().join("busy").exists());
 
-    let (start, mut last) = (Instant::now(), String::new());
+    let (start, mut last, mut checked) = (Instant::now(), String::new(), false);
     while start.elapsed() < Duration::from_secs(40) && !root().join("stop").exists() {
         if std::fs::remove_file(root().join("check now")).is_ok() {
             install::update::check_now();
@@ -52,6 +52,11 @@ fn main() {
         if now != last {
             note(now.trim().into());
             last = now;
+        }
+        // A quick check can be over between two looks at the state, so the first one that found nothing gets its own line.
+        if !checked && status.state == install::update::State::Current && status.checked.is_some() {
+            note("checked".into());
+            checked = true;
         }
         std::thread::sleep(Duration::from_millis(20));
     }

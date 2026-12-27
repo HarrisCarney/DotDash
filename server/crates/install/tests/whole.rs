@@ -250,7 +250,7 @@ fn must_refuse(offer: impl Fn(&Pc)) {
     let pc = Pc::new();
     offer(&pc);
     pc.run_download("0.5.0", "work");
-    pc.wait("a check", || pc.log().contains("Failed") || pc.log().matches("Current").count() == 2);
+    pc.wait("a check", || pc.log().contains("Failed") || pc.log().contains("0.5.0 checked"));
     thread::sleep(Duration::from_millis(500));
     assert!(pc.is_version("Dotdash.exe", "0.5.0", "work") && !pc.installed("Dotdash.new.exe").exists());
     assert_eq!(pc.log().matches("runs").count(), 1, "{}", pc.log());
