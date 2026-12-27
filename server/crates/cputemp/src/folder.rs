@@ -158,11 +158,17 @@ mod tests {
 
     #[test]
     fn a_folder_with_its_own_rules() {
-        let path = std::env::temp_dir().join(format!("dotdash-folder-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("dotdash-folder-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        // Not every folder hands its rules down (GitHub's temporary one does not), so this one is told to.
+        let told = Command::new("icacls").arg(&root).args(["/grant", "*S-1-3-4:(OI)(CI)(F)"]).output().unwrap();
+        assert!(told.status.success());
+        let path = root.join("Dotdash");
         // It exists already, with the rules of the folder it is in, and holds an old file.
         fs::create_dir(&path).unwrap();
         fs::write(path.join("service.exe"), "old and longer").unwrap();
-        assert!(rules_of(&path).contains("(I)"), "inherited to begin with");
+        let before = rules_of(&path);
+        assert!(before.contains("(I)"), "inherited to begin with: {before}");
 
         let folder = Folder::create(path.clone(), OWNER).unwrap();
         let file = folder.write("service.exe", &[b"new", b"er"]).unwrap();
@@ -171,7 +177,7 @@ mod tests {
             let rules = rules_of(path);
             assert!(!rules.contains("(I)") && rules.contains("(RX)"), "{rules}");
         }
-        fs::remove_dir_all(&path).unwrap();
+        fs::remove_dir_all(&root).unwrap();
         assert_eq!(delete(&file), Ok(()), "nothing to delete is fine");
     }
 

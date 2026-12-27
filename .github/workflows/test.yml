@@ -35,7 +35,7 @@ jobs:
           npm run build
       - name: Test
         working-directory: server
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
       # Real programs that install, update and remove themselves. Only here: on a PC somebody uses, Microsoft Defender
       # stops them (see docs/releasing.md).
       - name: Test installing and updating with real programs

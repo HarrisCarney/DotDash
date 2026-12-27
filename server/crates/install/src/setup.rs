@@ -273,8 +273,10 @@ mod tests {
         put(&places, b"works 0.1.0").unwrap();
         take_over_old_version(&places).unwrap();
         assert_eq!(fs::read(places.exe()).unwrap(), b"works 0.1.0");
-        assert_eq!(shortcut::read(&places.start_menu_shortcut()), Some((places.exe(), String::new())));
-        assert_eq!(shortcut::read(&places.startup_shortcut()), Some((places.exe(), QUIET.into())));
+        // Not compared as text: a shortcut gives the full name where the temporary folder has a short one, as on GitHub.
+        let starts_it = |link: &Path, with: &str| shortcut::read(link).is_some_and(|(target, arguments)| same_file(&target, &places.exe()) && arguments == with);
+        assert!(starts_it(&places.start_menu_shortcut(), ""));
+        assert!(starts_it(&places.startup_shortcut(), QUIET));
         assert!(!link.exists() && old.join("config.json").exists());
         let settings = places.data.join("config.json");
         assert!(fs::read_to_string(&settings).unwrap().contains("made-up"));
