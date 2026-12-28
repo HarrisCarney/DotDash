@@ -1,4 +1,5 @@
 //! Finding, starting and closing copies of Dotdash.
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -136,28 +137,72 @@ pub fn listen_for_close(places: &Places) {
 
 /// A program this one started.
 #[cfg(not(test))]
-pub struct Started(std::process::Child);
+pub struct Started(Handle);
 
 #[cfg(not(test))]
 impl Started {
     pub fn has_ended(&mut self) -> bool {
-        !matches!(self.0.try_wait(), Ok(None))
+        self.0.wait(Duration::ZERO)
     }
     pub fn end(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = unsafe { TerminateProcess(self.0 .0, 1) };
+        self.0.wait(Duration::from_secs(5));
     }
 }
 
-/// Starts a program that outlives this one, without keeping hold of the folder this one was started in.
+/// Starts a program that outlives this one, without keeping hold of the folder this one was started in. It gets none of
+/// what this one has open: with the port in the hands of an update's helper, the new version could not open it. Rust's
+/// own way to start programs always hands everything on.
 #[cfg(not(test))]
 pub fn start(exe: &Path, args: &[&str]) -> Result<Started, String> {
-    std::process::Command::new(exe)
-        .args(args)
-        .current_dir(std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(std::env::temp_dir))
-        .spawn()
-        .map(Started)
-        .map_err(|e| format!("{} did not start: {e}", exe.display()))
+    use std::os::windows::ffi::OsStrExt;
+
+    // Versions before 0.1.3 did hand everything on. A test updates from one like that.
+    #[cfg(feature = "testing")]
+    let hands_on = crate::does().as_deref() == Some("hands on");
+    #[cfg(not(feature = "testing"))]
+    let hands_on = false;
+
+    let folder = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let setup = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+    let mut new = PROCESS_INFORMATION::default();
+    let mut line: Vec<u16> = command_line(exe, args).encode_wide().chain([0]).collect();
+    unsafe {
+        CreateProcessW(
+            &HSTRING::from(exe),
+            Some(PWSTR(line.as_mut_ptr())),
+            None,
+            None,
+            hands_on,
+            PROCESS_CREATION_FLAGS(0),
+            None,
+            &HSTRING::from(folder.as_path()),
+            &setup,
+            &mut new,
+        )
+    }
+    .map_err(|e| format!("{} did not start: {}", exe.display(), e.message()))?;
+    drop(Handle(new.hThread));
+    Ok(Started(Handle(new.hProcess)))
+}
+
+/// Everything in quotes. Neither file names nor the arguments used here can have quotes in them, or end in a backslash.
+fn command_line(exe: &Path, args: &[&str]) -> OsString {
+    let mut line = OsString::from("\"");
+    line.push(exe);
+    line.push("\"");
+    for arg in args {
+        debug_assert!(!arg.contains('"') && !arg.ends_with('\\'), "{arg}");
+        line.push(format!(" \"{arg}\""));
+    }
+    line
+}
+
+#[cfg(test)]
+#[test]
+fn puts_names_with_spaces_in_quotes() {
+    let line = command_line(Path::new(r"C:\A folder\Dotdash.old.exe"), &["--finish-update", "12", "0.1.3"]);
+    assert_eq!(line, r#""C:\A folder\Dotdash.old.exe" "--finish-update" "12" "0.1.3""#);
 }
 
 /// Unit tests start nothing. Their programs are text files that say what a real one would do.

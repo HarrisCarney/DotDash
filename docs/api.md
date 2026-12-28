@@ -63,7 +63,7 @@ The app's picture: Steam's wide cover (JPEG) or the program's icon (PNG), or 404
 - `fps`: as `fpsState`. `fpsSource`: `windows`, `rivatuner` or null. `cpuTemp`: `afterburner`, `dotdash` or null.
 - `publicNetwork`: Windows treats the network with the internet on it as public. The firewall rule covers private networks only, so devices cannot get in until the user changes that in Windows' settings.
 - `cpuTempDriver`: Dotdash's own CPU temperature, which installs the PawnIO driver. `unsupported`, `off`, `on` or `failed` (turned on, but no reading).
-- `updates.state`: `unavailable` (a build without a release address), `current`, `checking`, `downloading`, `ready` (waits for the game to end) or `failed`. `checked`: seconds ago, or null.
+- `updates.state`: `unavailable` (a build without a release address), `current`, `checking`, `downloading`, `ready` (waits for the game to end) or `failed` (with `available`: that version did not install; without: GitHub could not be asked). `checked`: seconds ago, or null.
 
 ## GET /api/setup/found
 

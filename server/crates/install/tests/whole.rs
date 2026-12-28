@@ -21,7 +21,7 @@ struct Pc {
     github: FakeGitHub,
 }
 
-/// The trial program as some version. `does` is "work", "crash" or "hang".
+/// The trial program as some version. `does` is "work", "crash", "hang" or "hands on" (its open port, to what it starts).
 fn program(version: &str, does: &str) -> Vec<u8> {
     let mut file = fs::read(env!("CARGO_BIN_EXE_trial")).unwrap();
     file.extend_from_slice(format!("DOTDASH-TRIAL version={version};does={does};").as_bytes());
@@ -230,6 +230,36 @@ fn updates_once_the_game_is_over() {
     fs::write(pc.path("check now"), "").unwrap();
     pc.wait_for("0.11.0 Current");
     assert!(pc.is_version("Dotdash.old.exe", "0.10.0", "work"));
+}
+
+/// Updates a version that has a port open. Gives back the log.
+fn update_with_a_port(does: &str) -> String {
+    let pc = Pc::new();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    fs::write(pc.path("port"), port.to_string()).unwrap();
+    pc.publish_real("0.2.0", "work");
+    pc.run_download("0.1.0", does);
+    pc.wait_for("0.2.0 checked");
+    // Longer than the previous version waits before it would go back.
+    thread::sleep(Duration::from_secs(6));
+    assert!(pc.is_version("Dotdash.exe", "0.2.0", "work"), "{}", pc.log());
+    assert_eq!(pc.log().matches("0.1.0 runs").count(), 1, "{}", pc.log());
+    assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_err(), "the new version has the port");
+    pc.log()
+}
+
+#[test]
+fn updates_with_its_port_open() {
+    let log = update_with_a_port("work");
+    assert!(!log.contains("port taken"), "{log}");
+}
+
+/// As versions before 0.1.3 are, on the PCs that have them.
+#[test]
+fn updates_a_version_that_hands_its_port_on() {
+    let log = update_with_a_port("hands on");
+    assert!(log.contains("0.2.0 port taken, starts over: true"), "{log}");
+    assert_eq!(log.matches("0.2.0 runs first_run=false").count(), 1, "{log}");
 }
 
 #[test]

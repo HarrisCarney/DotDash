@@ -8,8 +8,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Networking::WinSock::{
-    bind, closesocket, listen, setsockopt, socket, WSAGetLastError, AF_INET, INVALID_SOCKET, IPPROTO_TCP, SOCKADDR,
-    SOCKADDR_IN, SOCK_STREAM, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+    bind, closesocket, listen, setsockopt, WSAGetLastError, WSASocketW, AF_INET, IPPROTO_TCP, SOCKADDR, SOCKADDR_IN,
+    SOCK_STREAM, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, WSA_FLAG_NO_HANDLE_INHERIT, WSA_FLAG_OVERLAPPED,
 };
 
 use crate::{api, config, name};
@@ -58,10 +58,9 @@ impl Reply {
 pub fn open(port: u16, local: bool) -> io::Result<TcpListener> {
     TcpListener::bind("127.0.0.1:0")?; // has Windows' networking set up for this program
     unsafe {
-        let raw = socket(i32::from(AF_INET.0), SOCK_STREAM, IPPROTO_TCP.0).map_err(io::Error::other)?;
-        if raw == INVALID_SOCKET {
-            return Err(io::Error::from_raw_os_error(WSAGetLastError().0));
-        }
+        // Not for programs this one starts: the port would stay taken for as long as they run.
+        let flags = WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT;
+        let raw = WSASocketW(i32::from(AF_INET.0), SOCK_STREAM.0, IPPROTO_TCP.0, None, 0, flags).map_err(io::Error::other)?;
         let mut here = SOCKADDR_IN { sin_family: AF_INET, sin_port: port.to_be(), ..Default::default() };
         if local {
             here.sin_addr.S_un.S_addr = u32::from(Ipv4Addr::LOCALHOST).to_be();
@@ -75,6 +74,17 @@ pub fn open(port: u16, local: bool) -> io::Result<TcpListener> {
             return Err(problem);
         }
         Ok(TcpListener::from_raw_socket(raw.0 as _))
+    }
+}
+
+/// The same, but gives a program that is just closing a moment to let go of the port.
+pub fn open_soon(port: u16, time: Duration) -> io::Result<TcpListener> {
+    let start = Instant::now();
+    loop {
+        match open(port, false) {
+            Err(_) if start.elapsed() < time => thread::sleep(Duration::from_millis(100)),
+            done => return done,
+        }
     }
 }
 
@@ -351,6 +361,19 @@ mod tests {
         assert!(open(port, true).is_err());
         drop(first);
         assert!(open(port, true).is_ok());
+    }
+
+    /// An update starts a program while the port is open. If that program got the port too, the new version could not.
+    #[test]
+    fn keeps_its_port_from_programs_it_starts() {
+        let door = open(0, true).unwrap();
+        let port = door.local_addr().unwrap().port();
+        let mut other = std::process::Command::new("ping").args(["-n", "20", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        drop(door);
+        let again = open(port, true);
+        let _ = other.kill();
+        let _ = other.wait();
+        assert!(again.is_ok(), "{again:?}");
     }
 
     #[test]

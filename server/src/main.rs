@@ -14,9 +14,10 @@ use std::path::PathBuf;
 use std::process::exit;
 use std::sync::atomic::Ordering;
 use std::thread;
+use std::time::Duration;
 
 use windows::core::w;
-use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
 use windows::Win32::System::Threading::CreateMutexW;
 
 fn main() {
@@ -49,23 +50,27 @@ fn main() {
 
 fn run(first_run: bool) -> Result<(), String> {
     // Windows frees this when the program ends, however it ends.
-    let already = unsafe {
-        let _one = CreateMutexW(None, false, w!("Local\\Dotdash")).map_err(|e| e.message())?;
-        GetLastError() == ERROR_ALREADY_EXISTS
+    let (one, already) = unsafe {
+        let one = CreateMutexW(None, false, w!("Local\\Dotdash")).map_err(|e| e.message())?;
+        (one, GetLastError() == ERROR_ALREADY_EXISTS)
     };
     config::load(install::data_dir())?;
     if already {
         return open_setup();
     }
     let port = config::get().port;
-    let main_door = web::open(port, false).map_err(|_| {
-        format!(
+    let Ok(main_door) = web::open_soon(port, Duration::from_secs(5)) else {
+        let _ = unsafe { CloseHandle(one) }; // or the next copy would think that this one runs
+        if install::update::start_over() {
+            return Ok(());
+        }
+        return Err(format!(
             "Another program is using port {port}. If an older Dotdash or Side Panel is still running, \
              quit it with its icon by the clock first."
-        )
-    })?;
+        ));
+    };
     // Port 80 is what browsers use when an address has no number in it.
-    let plain_door = if port == 80 { None } else { web::open(80, false).ok() };
+    let plain_door = if port == 80 { None } else { web::open_soon(80, Duration::from_secs(1)).ok() };
     let _ = api::DOORS.set(api::Doors { port, plain: plain_door.is_some() });
     audio::start().map_err(|e| e.message())?;
     readings::start(api::watching);

@@ -24,6 +24,7 @@ const words = ({ state, available, checked }: Setup["updates"]) => {
     case "ready":
       return `Version ${available ?? "the next one"} is ready, and installs when your game ends.`;
     case "failed":
+      if (available) return `Version ${available} didn’t install, so Dotdash went on with this one. You can also download it from GitHub and run it.`;
       return "Couldn’t check for a new version. Dotdash tries again by itself, so there’s nothing you need to do.";
     default:
       if (available) return `Version ${available} is out.`;

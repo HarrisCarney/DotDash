@@ -135,6 +135,17 @@ pub fn start(automatic: fn() -> bool, busy: fn() -> bool) {
     });
 }
 
+/// For when the port is taken right after an update. Versions before 0.1.3 handed their open ports to the programs they
+/// started: to the helper that waits for this version, and through it to this one as well. So tell the helper that all is
+/// well, which makes it close, and start a copy that was handed nothing. True when this one has to close for that copy.
+pub fn start_over() -> bool {
+    let Some(places) = &here().places else { return false };
+    let Some(event) = shared().waiting.take() else { return false };
+    process::signal(&process::event_name(places, &event));
+    thread::sleep(Duration::from_secs(1)); // or the helper could see this one end before it hears
+    process::start(&places.exe(), &[QUIET]).is_ok()
+}
+
 /// Waits, or less when somebody asks for a check. True when they did.
 fn wait(time: Duration) -> bool {
     let (mut shared, _) = ASKED.wait_timeout_while(shared(), time, |shared| !shared.asked).unwrap_or_else(|broken| broken.into_inner());
