@@ -121,8 +121,9 @@ pub fn data_dir() -> PathBuf {
     data
 }
 
-/// How the trial program should behave.
+/// How the trial program should behave. Read once, because during an update another version's file takes its place.
 #[cfg(feature = "testing")]
 pub fn does() -> Option<String> {
-    version::trailer("does")
+    static DOES: OnceLock<Option<String>> = OnceLock::new();
+    DOES.get_or_init(|| version::trailer("does")).clone()
 }
